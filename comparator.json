@@ -1,0 +1,40 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "Arxiv261205965.binarySupremum_eq_chordGap",
+    "Arxiv261205965.binarySupremum_one",
+    "Arxiv261205965.exists_boundaryStationary",
+    "Arxiv261205965.boundary_drift_rate_identity",
+    "Arxiv261205965.boundary_chain_duality",
+    "Arxiv261205965.spread_matched_le_specht",
+    "Arxiv261205965.rans_redundancy_wellposed",
+    "Arxiv261205965.worstCaseRedundancy_one",
+    "Arxiv261205965.binary_wcycle_family_redundancy",
+    "Arxiv261205965.multiword_binary_cycle_lower_bound",
+    "Arxiv261205965.binary_family_improves_szewczyk_corollary1",
+    "Arxiv261205965.binary_and_specht_exact_asymptotics",
+    "Arxiv261205965.binary_period_spread_universal_bound",
+    "Arxiv261205965.binary_tans_universal_bound",
+    "Arxiv261205965.binary_radix_two_exact_supremum",
+    "Arxiv261205965.prefix_subset_sum_characterization",
+    "Arxiv261205965.caterpillar_rans_point_lower_bound",
+    "Arxiv261205965.worstCaseRedundancy_exponential_sandwich",
+    "Arxiv261205965.four_symbol_radix_two_separation",
+    "Arxiv261205965.prefixEnvelope_first_jump_radix_two",
+    "Arxiv261205965.ternary_rans_universal_bound",
+    "Arxiv261205965.ternary_radix_two_exact_supremum",
+    "Arxiv261205965.sub_radix_escape_upper_bound",
+    "Arxiv261205965.bounded_alphabet_phase_transition",
+    "Arxiv261205965.universal_inverse_word_size_bound",
+    "Arxiv261205965.word_size_lower_bound_one_two",
+    "Arxiv261205965.word_size_theta_scaling",
+    "Arxiv261205965.szewczyk_bounded_alphabet_rans_resolution"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "enable_nanoda": true
+}

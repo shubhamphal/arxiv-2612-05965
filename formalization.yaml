@@ -1,0 +1,338 @@
+version: "v0.4"
+
+project:
+  name: arxiv-2612-05965
+  description: >-
+    Lean 4 formalization resolving the bounded-alphabet worst-case
+    redundancy problem for matched streaming range asymmetric numeral
+    systems (streaming rANS) posed by Kamila Szewczyk (arXiv:2612.05965,
+    Section VII, first open question, p. 8) across precision parameters
+    K = 2^kappa, output radices b = 2^w, and alphabet sizes sigma >= 1.
+    Establishes boundary Markov chain duality and well-posedness of the
+    bounded-alphabet suprema r_b(K; sigma) <= U(K), exact all-K radix-2
+    binary and ternary collapse r_2(K; 2) = r_2(K; 3) = 1 - h_2(K/(2K+1)) <
+    U(K) with strict dyadic unattainability and universal binary period-M
+    (including tANS) and ternary contiguous rANS equality rigidity, strict
+    improvement over Szewczyk Corollary 1 for all M >= 8K^2, prefix-tree
+    caterpillar lower envelopes and explicit O(b^{-2 floor((sigma-1)/(b-1))})
+    exponential convergence to U(K) for sigma >= b together with four-symbol
+    separation and exact radix-2 first-jump threshold sigma_*(1) = 4 and
+    sigma_*(2^kappa) = kappa + 3, the sharp all-radix asymptotic phase
+    transition lim_{kappa -> infty} r_b(2^kappa; sigma) / U(2^kappa) = 1
+    if and only if sigma >= b, and Theta_{K,sigma}(1/w) word-size scaling
+    including the explicit all-w lower bound r_{2^w}(1; 2) >= 1 / (8000 w).
+  authors:
+    - Shubham Milind Phal
+    - Gemini (Google DeepMind)
+  license: Apache-2.0
+  responsible_maintainers:
+    - Shubham Milind Phal
+
+classification:
+  arxiv:
+    - cs.IT
+    - math.IT
+    - math.PR
+  msc2020:
+    - "60J10"
+    - "68P30"
+    - "94A17"
+    - "94A29"
+
+sources:
+  - type: paper
+    title: "The Worst-Case Redundancy of Streaming Range Asymmetric Numeral Systems"
+    authors:
+      - Kamila Szewczyk
+    location: "https://arxiv.org/abs/2612.05965"
+    relationship: background
+    note: >-
+      Preprint arXiv:2612.05965v1 (December 3, 2026) proving the universal
+      variable-alphabet Specht bound U(K) for matched streaming rANS and
+      posing in Section VII (Conclusions, first open question, p. 8) the
+      problem of determining the worst-case redundancy at fixed K for
+      alphabets of bounded size sigma.
+    license: CC-BY-NC-ND-4.0
+    author_endorsement: not-contacted
+  - type: original-proof
+    title: "Exact Bounded-Alphabet Worst-Case Redundancy, Phase Transitions, and Word-Size Scaling for Streaming Range Asymmetric Numeral Systems"
+    authors:
+      - Shubham Milind Phal
+      - Gemini (Google DeepMind)
+    location: "paper/arxiv_2612_05965.pdf"
+    relationship: other
+    note: >-
+      Self-contained companion paper bundled at paper/arxiv_2612_05965.tex
+      and paper/arxiv_2612_05965.pdf with line-anchored correspondence to
+      Arxiv261205965.lean across all 39 public definitions and 28 exported
+      theorems.
+    license: Apache-2.0
+    author_endorsement: participated
+
+status:
+  scope: complete
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: []
+
+automation:
+  methods:
+    - method: agent
+      models:
+        - Gemini
+      framework: Google DeepMind multi-agent proving harness
+      tool_setup: >-
+        Gemini multi-agent system performing proof construction, Lean 4
+        formalization against Mathlib, kernel and axiom verification,
+        comparator checking, and AMS paper preparation.
+
+fidelity:
+  divergences: ""
+
+review:
+  status: self-assessed
+  reviewers:
+    - Shubham Milind Phal
+  notes: >-
+    Verified with zero sorry declarations, strict Mathlib standard linter
+    cleanliness, standard Lean axioms only (propext, Classical.choice,
+    Quot.sound), and independent comparator verification of all 28 exported
+    theorems in comparator.json against Challenge.lean.
+
+alignment:
+  namespace: Arxiv261205965
+  entrypoints:
+    - Arxiv261205965.lean
+    - Challenge.lean
+    - Solution.lean
+  definitions:
+    - lean: Arxiv261205965.ValidRansModel
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L63. Validity of a matched sigma-symbol streaming rANS model with w-bit output words (radix b = 2 ^."
+    - lean: Arxiv261205965.cumFreq
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L67. Cumulative frequency c_s = sum_{t < s} f_t of symbol s in a sigma-symbol rANS table."
+    - lean: Arxiv261205965.ransCoding
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L71. Contiguous period-M rANS coding map C_s(z) = (z / f_s) * M + c_s + (z % f_s)."
+    - lean: Arxiv261205965.ransEmitCount
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L76. Number of radix-b output words k_s(x) = floor(log_b(x / (K * f_s))) emitted when encoding symbo."
+    - lean: Arxiv261205965.ransStep
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L80. Streaming rANS state transition T_s(x) = C_s(floor(x / b ^ k_s(x)))."
+    - lean: Arxiv261205965.ransExpectedBits
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L85. Expected total output bits E[B_n] emitted over n i."
+    - lean: Arxiv261205965.modelEntropy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L93. Shannon entropy H(p) = -sum_s p_s log_2 p_s (in bits per symbol) of p_s = f_s / M."
+    - lean: Arxiv261205965.HasRansRedundancy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L99. A matched streaming rANS model has asymptotic mean redundancy R (in bits per symbol) if E[B_n]."
+    - lean: Arxiv261205965.ransRedundancySet
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L108. Set of asymptotic mean redundancies achieved by valid matched sigma-symbol streaming rANS model."
+    - lean: Arxiv261205965.worstCaseRedundancy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L113. Exact sigma-symbol worst-case matched streaming rANS redundancy r_{2 ^ w}(2 ^ kappa; sigma)."
+    - lean: Arxiv261205965.cumRansRedundancySet
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L117. Cumulative bounded-alphabet redundancy set over all alphabet sizes 1 <= sigma' <= sigma."
+    - lean: Arxiv261205965.cumWorstCaseRedundancy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L122. Cumulative bounded-alphabet worst-case redundancy sup_{1 <= sigma' <= sigma} r_b(K; sigma')."
+    - lean: Arxiv261205965.spreadFreq
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L126. Frequency f_s = |{r in Fin M : pi r = s}| of symbol s in a period-M spread pi."
+    - lean: Arxiv261205965.ValidPeriodSpread
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L132. Validity of a period-M streaming ANS spread pi : Fin M -> Fin sigma at radix b >= 2 and scale m."
+    - lean: Arxiv261205965.spreadPrefixCount
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L136. Prefix symbol count N_s(r) = |{i in Fin M : i < r and pi i = s}| within one period."
+    - lean: Arxiv261205965.spreadSlot
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L141. Position in {0, ."
+    - lean: Arxiv261205965.spreadCoding
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L146. Period-M coding map C_s(z) = (z / f_s) * M + slot_s(z % f_s) placing the z-th appearance of sym."
+    - lean: Arxiv261205965.spreadEmitCount
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L150. Number of radix-b output words emitted from state x on symbol s under spread pi."
+    - lean: Arxiv261205965.spreadStep
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L154. Streaming ANS state transition T_s(x) = C_s(floor(x / b ^ k_s(x))) for spread pi."
+    - lean: Arxiv261205965.spreadExpectedWords
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L159. Expected number of radix-b output words emitted over n i."
+    - lean: Arxiv261205965.ValidSource
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L168. Strictly positive probability mass function q : Fin sigma -> Real on Fin sigma."
+    - lean: Arxiv261205965.matchedSource
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L172. Matched model distribution p_s = f_s / M associated with a period-M spread pi."
+    - lean: Arxiv261205965.sourceEntropy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L176. Shannon entropy H(q) = -sum_s q_s log_2 q_s (in bits per symbol) of source q."
+    - lean: Arxiv261205965.HasSpreadRedundancy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L181. Asymptotic mean redundancy R (in bits per symbol) of a period-M spread pi with radix b (each wo."
+    - lean: Arxiv261205965.boundaryPre
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L191. Unnormalized boundary preimage z_s(y) = (y / M) * f_s + N_s(y % M) (Szewczyk 2026, Section III."
+    - lean: Arxiv261205965.boundaryShift
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L195. Renormalization exponent j_s(y) >= 0 scaling z_s(y) into [K * M, b * K * M)."
+    - lean: Arxiv261205965.boundaryNext
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L200. Boundary-chain transition g_s(y) = b ^ j_s(y) * z_s(y) in [K * M, b * K * M) (Szewczyk 2026, Section III, Eq."
+    - lean: Arxiv261205965.boundaryLocalKL
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L205. Local boundary Kullback--Leibler divergence delta(y) = D_KL(q || r(y)) in bits, where r_s(y) =."
+    - lean: Arxiv261205965.IsBoundaryStationary
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L210. Stationary distribution nu of the boundary Markov chain on [K * M, b * K * M) driven by source distribution q."
+    - lean: Arxiv261205965.IsContiguousRansSpread
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L221. Predicate expressing that a period-M spread pi is the contiguous rANS spread with positive freq."
+    - lean: Arxiv261205965.IsExtremalBinarySpread
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L229. Predicate characterizing the two extremal binary period-M contiguous block spreads 0 ^ (K M / (."
+    - lean: Arxiv261205965.IsExtremalTernaryFreq
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L236. Predicate characterizing the two extremal ternary radix-2 contiguous rANS frequency triples (K."
+    - lean: Arxiv261205965.binaryEntropy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L243. Binary Shannon entropy h_2(x) = (-x ln x - (1 - x) ln (1 - x)) / ln 2 in bits."
+    - lean: Arxiv261205965.chordGap
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L248. Natural-log concavity chord gap Delta_a(u) = ln (a + u) - (1 - u) ln a - u ln (a + 1) (Szewczyk."
+    - lean: Arxiv261205965.spechtRedundancy
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L253. Unbounded-alphabet Specht redundancy bound U(K) = (tau_K - 1 - ln tau_K) / ln 2 with tau_K = K."
+    - lean: Arxiv261205965.binarySupremum
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L259. Closed-form exact binary and ternary radix-2 worst-case redundancy T(K) = 1 - h_2(K / (2 K + 1))."
+    - lean: Arxiv261205965.prefixTreeDepth
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L264. Maximum internal-node count t = floor((sigma - 1) / (b - 1)) of a full b-ary prefix tree with a."
+    - lean: Arxiv261205965.prefixEnvelope
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L270. General radix-b caterpillar prefix-tree redundancy lower envelope U_b(K; sigma) = max_{1 <= j <."
+    - lean: Arxiv261205965.IsCompletePrefixLengths
+      source: "paper/arxiv_2612_05965.pdf (Section 2 and Section 7)"
+      note: "Arxiv261205965.lean:L279. Completeness (Kraft equality) of positive integer radix-b codeword lengths ell : Fin n -> Nat."
+  statements:
+    - lean: Arxiv261205965.binarySupremum_eq_chordGap
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.5(1))"
+      note: "Arxiv261205965.lean:L502. Algebraic equivalence 1 - h_2(K / (2 K + 1)) = Delta_K(K / (2 K + 1)) / ln 2 for every positive integer K >= 1."
+    - lean: Arxiv261205965.binarySupremum_one
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.5(1))"
+      note: "Arxiv261205965.lean:L515. Explicit K = 1 evaluation binarySupremum 1 = 5 / 3 - log_2 3."
+    - lean: Arxiv261205965.exists_boundaryStationary
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.2)"
+      note: "Arxiv261205965.lean:L879. Existence of a stationary distribution nu of the boundary Markov chain on [K M, b K M) via Cesa."
+    - lean: Arxiv261205965.boundary_drift_rate_identity
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.3)"
+      note: "Arxiv261205965.lean:L962. Exact boundary-drift rate identity: for every stationary distribution nu of the boundary chain."
+    - lean: Arxiv261205965.boundary_chain_duality
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.4)"
+      note: "Arxiv261205965.lean:L1035. Boundary-chain finite-block sandwich and asymptotic duality (Szewczyk 2026, Section III, Theorem 2, p."
+    - lean: Arxiv261205965.spread_matched_le_specht
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.6)"
+      note: "Arxiv261205965.lean:L1286. ."
+    - lean: Arxiv261205965.rans_redundancy_wellposed
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.7)"
+      note: "Arxiv261205965.lean:L1300. Well-posedness, unique model redundancy, singleton vanishing r_b(K; 1) = 0, and universal Spech."
+    - lean: Arxiv261205965.worstCaseRedundancy_one
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 2.7)"
+      note: "Arxiv261205965.lean:L1337. Every singleton-alphabet (sigma = 1) matched streaming rANS model has zero redundancy, hence wo."
+    - lean: Arxiv261205965.binary_wcycle_family_redundancy
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 3.1(1))"
+      note: "Arxiv261205965.lean:L1370. For every w >= 1, kappa : Nat, and m : Nat with 2 * (2 ^ w * 2 ^ kappa + 1) <= 2 ^ m, the binar."
+    - lean: Arxiv261205965.multiword_binary_cycle_lower_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 3.1(2))"
+      note: "Arxiv261205965.lean:L1530. Deterministic w-cycle binary lower bound for every word length w >= 1 and precision exponent ka."
+    - lean: Arxiv261205965.binary_family_improves_szewczyk_corollary1
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 3.1(3))"
+      note: "Arxiv261205965.lean:L1581. Comparison with Szewczyk (2026, Section IV-B, Corollary 1, p."
+    - lean: Arxiv261205965.binary_and_specht_exact_asymptotics
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 3.2)"
+      note: "Arxiv261205965.lean:L1636. Exact leading 1 / (8 K ^ 2 ln 2) asymptotics of binarySupremum K and spechtRedundancy K, togeth."
+    - lean: Arxiv261205965.binary_period_spread_universal_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 3.4)"
+      note: "Arxiv261205965.lean:L2358. Universal all-K, all-M binary radix-2 period-M spread upper bound and exact equality characteri."
+    - lean: Arxiv261205965.binary_tans_universal_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 3.4)"
+      note: "Arxiv261205965.lean:L2522. Universal binary radix-2 streaming tANS theorem (K = 1 specialization): every binary radix-2 st."
+    - lean: Arxiv261205965.binary_radix_two_exact_supremum
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.1 and Theorem 3.4)"
+      note: "Arxiv261205965.lean:L2540. Exact all-K binary radix-2 worst-case redundancy and strict unattainability on dyadic rANS tabl."
+    - lean: Arxiv261205965.prefix_subset_sum_characterization
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 4.1)"
+      note: "Arxiv261205965.lean:L2713. Exact characterization of all nonempty proper subset sums of complete radix-b prefix laws of si."
+    - lean: Arxiv261205965.caterpillar_rans_point_lower_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 4.3)"
+      note: "Arxiv261205965.lean:L3475. Pointwise caterpillar and frequency-1 tail-split rANS lower bound: for every w >= 1, kappa, sig."
+    - lean: Arxiv261205965.worstCaseRedundancy_exponential_sandwich
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.2 and Theorem 4.4)"
+      note: "Arxiv261205965.lean:L3660. General-radix caterpillar envelope sandwich and exponential convergence to the Specht bound U(2."
+    - lean: Arxiv261205965.four_symbol_radix_two_separation
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.2 and Theorem 4.4)"
+      note: "Arxiv261205965.lean:L3744. Explicit four-symbol radix-2 strict separation from the binary/ternary ceiling at K = 1 (r_2(1."
+    - lean: Arxiv261205965.prefixEnvelope_first_jump_radix_two
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.2 and Theorem 4.4)"
+      note: "Arxiv261205965.lean:L3911. Exact first-jump threshold sigma_*(K) of the radix-2 caterpillar envelope U_2(K; sigma) above t."
+    - lean: Arxiv261205965.ternary_rans_universal_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 5.3)"
+      note: "Arxiv261205965.lean:L6651. Universal all-K, all-M ternary radix-2 contiguous rANS upper bound and exact equality character."
+    - lean: Arxiv261205965.ternary_radix_two_exact_supremum
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.1 and Theorem 5.3)"
+      note: "Arxiv261205965.lean:L6736. Exact all-K radix-2 ternary worst-case streaming rANS redundancy collapse r_2(2 ^ kappa; 3) = r."
+    - lean: Arxiv261205965.sub_radix_escape_upper_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 6.1)"
+      note: "Arxiv261205965.lean:L6911. Uniform sub-radix one-step escape upper bound: for every integer radix b >= 4, scale K >= 1, pe."
+    - lean: Arxiv261205965.bounded_alphabet_phase_transition
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.3 and Theorem 6.2)"
+      note: "Arxiv261205965.lean:L7087. Sharp all-radix asymptotic phase transition at sigma = b = 2 ^ w: for every word width w >= 1 a."
+    - lean: Arxiv261205965.universal_inverse_word_size_bound
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.4 and Theorem 6.3)"
+      note: "Arxiv261205965.lean:L7170. Universal inverse-word-size upper bound via harmonic boundary-state drift: for every word width."
+    - lean: Arxiv261205965.word_size_lower_bound_one_two
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.4 and Theorem 6.4)"
+      note: "Arxiv261205965.lean:L7496. Explicit all-w inverse-word-size lower bound at K = 1, sigma = 2: 1 / (8000 * w) <= worstCaseRe."
+    - lean: Arxiv261205965.word_size_theta_scaling
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorem 1.4 and Theorem 6.4)"
+      note: "Arxiv261205965.lean:L7646. Matching Theta_{K, sigma}(1 / w) word-size scaling: for every precision exponent kappa >= 0 (K."
+    - lean: Arxiv261205965.szewczyk_bounded_alphabet_rans_resolution
+      type: theorem
+      source: "paper/arxiv_2612_05965.pdf (Theorems 1.1-1.4 and Section 7)"
+      note: "Arxiv261205965.lean:L7801. Combined resolution of the bounded-alphabet worst-case redundancy problem for matched streaming."

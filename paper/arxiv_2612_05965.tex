@@ -1,0 +1,792 @@
+\documentclass[11pt,reqno]{amsart}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[textwidth=6.1in,textheight=8.6in,centering]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage[hidelinks,hypertexnames=false,bookmarks=false]{hyperref}
+
+\raggedbottom
+\numberwithin{equation}{section}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\leandecl}[1]{\begingroup\let\leandus\_\renewcommand{\_}{\leandus\penalty200\relax}\texttt{#1}\endgroup}
+
+\begin{document}
+
+\title[Bounded-Alphabet Worst-Case Redundancy of Streaming rANS]{Exact Bounded-Alphabet Worst-Case Redundancy, Phase Transitions, and Word-Size Scaling for Streaming Range Asymmetric Numeral Systems}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+
+\subjclass[2020]{Primary 94A29, 94A17; Secondary 68P30, 60J10}
+\keywords{Asymmetric numeral systems, streaming rANS, tabled ANS, worst-case redundancy, boundary Markov chain, Specht ratio, Kullback--Leibler divergence, phase transition, formal verification}
+
+\begin{abstract}
+For word width $w \ge 1$ (emission radix $b = 2^w$), precision parameter $K = 2^\kappa$ ($\kappa \ge 0$), table size $M = 2^m$, and alphabet size $\sigma \ge 1$, let $r_b(K; \sigma)$ denote the supremum over all positive dyadic frequency tables $f = (f_0, \dots, f_{\sigma - 1})$ summing to $2^m$ of the exact asymptotic per-symbol redundancy (in bits) of streaming range asymmetric numeral systems (rANS) on the state interval $[K M, b K M)$ under the matched independent and identically distributed source $p_s = f_s / M$, and let $U(K) = (\tau_K - 1 - \ln \tau_K) / \ln 2$ with $\tau_K = K \ln(1 + 1/K)$ denote the unbounded-alphabet Specht ceiling established for streaming rANS by Kamila Szewczyk. Resolving the bounded-alphabet worst-case redundancy problem posed by Szewczyk, we determine the exact all-$K$ binary and ternary radix-$2$ suprema, establish a universal finite-period rigidity theory, characterize the sharp asymptotic phase transition across every radix $b = 2^w$, and prove the matching inverse-word-size scaling law. First, for every $\kappa \ge 0$ and $K = 2^\kappa$, the binary and ternary radix-$2$ suprema coincide identically and equal $r_2(K; 2) = r_2(K; 3) = T(K) = 1 - h_2(K / (2 K + 1)) < U(K)$, where $h_2$ is the binary entropy function, with strict unattainability on every dyadic table, $K^2 T(K) \to 1 / (8 \ln 2)$, and $K^4 (U(K) - T(K)) \to 1 / (72 \ln 2)$; at $K = 1$, $r_2(1; 2) = r_2(1; 3) = 5/3 - \log_2 3 < \log_2(16/11) - 5/11 \le r_2(1; 4)$. More generally, for all integers $K \ge 1$, the sharp bound $R \le T(K)$ holds for every binary period-$M$ spread ($M \ge 2$, including arbitrary non-contiguous tabled ANS spreads at $K = 1$) and every ternary contiguous rANS spread ($M \ge 3$), with equality characterized by explicit $(2 K + 1)$-divisible frequency ratios. Second, for every $b = 2^w$ and $\sigma \ge b$, a general caterpillar prefix-tree construction yields $U_b(K; \sigma) \le r_b(K; \sigma) \le U(K)$ and $U(K) - r_b(K; \sigma) \le (K + 1)^2 (8 K^4 \ln 2)^{-1} b^{-2 t}$ with $t = \lfloor (\sigma - 1) / (b - 1) \rfloor$, and identifies the exact first-jump threshold $\sigma_*(1) = 4$ and $\sigma_*(2^\kappa) = \kappa + 3$ ($\kappa \ge 1$) of $U_2(K; \sigma)$ above $T(K)$. Third, for every $w \ge 1$ and $\sigma \ge 2$, $\lim_{\kappa \to \infty} r_{2^w}(2^\kappa; \sigma) / U(2^\kappa) = 1$ holds if and only if $\sigma \ge 2^w$, via a uniform sub-radix escape factor strictly below $1$ for all $2 \le \sigma < b$. Fourth, for fixed $K = 2^\kappa$ and $\sigma \ge 2$, $r_{2^w}(K; \sigma) = \Theta_{K, \sigma}(1/w)$ across all $w \ge 1$, including the explicit universal lower bound $r_{2^w}(1; 2) \ge 1 / (8000 w)$. All definitions and theorems are formalized and machine-verified from standard axioms in Lean 4 with Mathlib.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+\subsection{Background and problem statement}
+
+Lossless entropy coding maps sequences of symbols drawn from a known discrete distribution to a self-delimiting bitstream whose asymptotic per-symbol length approaches the Shannon entropy~\cite{sha48}. Symbol-by-symbol prefix codes constructed by Huffman's algorithm~\cite{huf52} incur up to one bit of redundancy per symbol, with worst-case behavior governed by the largest symbol probability through Gallager's inequalities~\cite{gal78}, whereas arithmetic coding~\cite{cov06,ris79,wit87} drives the per-symbol overhead arbitrarily close to zero by maintaining coupled multi-precision interval registers. Asymmetric numeral systems (ANS), introduced by Duda~\cite{dud09,dud13} and adopted widely across lossless data compression systems~\cite{dud15}, combine arithmetic-coding rates with single-state integer arithmetic and fixed-width renormalization.
+
+In streaming range ANS (rANS), an encoder is parameterized by a word width $w \ge 1$ with emission radix $b = 2^w$, a precision parameter $K = 2^\kappa$ ($\kappa \ge 0$), a table size $M = 2^m$ ($m \ge 0$), an alphabet $\{0, 1, \dots, \sigma - 1\}$ of size $\sigma \ge 1$, and strictly positive integer frequencies $f = (f_0, \dots, f_{\sigma - 1})$ satisfying $\sum_{s = 0}^{\sigma - 1} f_s = M$, with cumulative frequencies $c_s = \sum_{r < s} f_r$~\cite[Definition 1, pp.~1--2]{sze26}. Writing $L = K M$, the encoder maintains a single integer state $x$ in the active interval $I = [L, b L) \cap \mathbb{Z}$. For any symbol $s$ and integer $z \ge f_s$, the core rANS coding function is
+
+\begin{equation}\label{eq:1.1}
+C(s, z) = M \lfloor z / f_s \rfloor + c_s + (z \bmod f_s).
+\end{equation}
+
+To encode symbol $s$ from state $x \in I$, the streaming encoder emits the least nonnegative integer number $k(s, x)$ of $w$-bit words (dividing $x$ by $b$ and taking the floor at each emission) such that $\lfloor x / b^{k(s, x)} \rfloor < b K f_s$. Because $1 \le f_s \le M$, this pre-renormalized quotient belongs to $[K f_s, b K f_s)$, so the updated state
+
+\begin{equation}\label{eq:1.2}
+\Phi(s, x) = C(s, \lfloor x / b^{k(s, x)} \rfloor)
+\end{equation}
+
+returns to $[K M, b K M)$ while emitting $w \cdot k(s, x)$ bits.
+
+Under the matched independent and identically distributed source $p_s = f_s / M$ with Shannon entropy $H(p) = -\sum_{s = 0}^{\sigma - 1} p_s \log_2 p_s$, let $E_n(x)$ denote the expected total number of bits emitted over $n$ independent symbols starting from $x \in I$. Following Kamila Szewczyk~\cite[Definition 2, p.~2]{sze26}, a real number $R$ is the asymptotic per-symbol redundancy of $(w, \kappa, m, f)$ if
+
+\begin{equation}\label{eq:1.3}
+\lim_{n \to \infty} \frac{E_n(x)}{n} = H(p) + R \qquad \text{for every } x \in [K M, b K M).
+\end{equation}
+
+This limit exists uniquely for every valid streaming rANS model, does not depend on the initial state $x \in I$ even when the forward Markov chain is reducible, and satisfies $|E_n(x) - n (H(p) + R)| \le w$ for all $n \ge 0$ (Theorems 2.4 and 2.7; compare~\cite[Lemma~1 and Theorem~2, p.~4]{sze26}). For fixed $w \ge 1$, $\kappa \ge 0$ ($b = 2^w$, $K = 2^\kappa$), and finite alphabet size $\sigma \ge 1$, define the fixed-alphabet and cumulative worst-case streaming rANS redundancies
+
+\begin{equation}\label{eq:1.4}
+r_b(K; \sigma) := \sup_{m, f} R(w, \kappa, m, f), \qquad r_b^{\le}(K; \sigma) := \sup_{1 \le \sigma' \le \sigma} r_b(K; \sigma'),
+\end{equation}
+
+where the first supremum ranges over all $m \ge 0$ and all $f \in \mathbb{Z}_{> 0}^\sigma$ satisfying $\sum_{s = 0}^{\sigma - 1} f_s = 2^m$.
+
+Kamila Szewczyk~\cite[Theorem~1 and Table~I, p.~2]{sze26} resolved the unbounded-alphabet problem across every output radix $b = 2^w$ ($w \ge 1$), proving that for every $K = 2^\kappa$,
+\begin{equation}\label{eq:1.5}
+\sup_{\sigma \ge 1} r_b(K; \sigma) = U(K) := \frac{\tau_K - 1 - \ln \tau_K}{\ln 2}, \qquad \tau_K := K \ln\left(1 + \frac{1}{K}\right),
+\end{equation}
+where $U(K)$ is the base-$2$ logarithm of Specht's ratio~\cite{spe60}. Szewczyk's proof introduces the deterministic-branch backward boundary chain on $I$~\cite[Definition~3, p.~3]{sze26}, identifies the redundancy with the stationary expectation of a local Kullback--Leibler divergence~\cite[Theorem~2 and Remark~1, p.~4]{sze26}, bounds that local divergence by the logarithmic concavity chord gap~\cite[Lemmas 2--3 and Proposition~1, p.~5]{sze26}, and constructs single-fixed-boundary models on $\sigma = b^m$ symbols with at most three distinct frequencies approaching $U(K)$ as $m \to \infty$~\cite[Lemma~4, pp.~5--6]{sze26}. Szewczyk further derives the closed-form bound $U(K) \le 1 / (8 K^2 \ln 2)$, the large-$K$ asymptotic $U(K) = 1 / (8 K^2 \ln 2) + O(K^{-3})$, and the coincidence of $U(1)$ with Gallager's Huffman-code constant~\cite{gal78} (see~\cite[Section~IV-C and Remark~2, p.~6]{sze26}), exhibits a radix-$2$ single-state binary table at $M = 4 K^2$~\cite[Corollary~1, p.~6]{sze26}, establishes radix-$2$ and symbol-spread discrepancy bounds for tANS~\cite[Remark~3 and Corollary~2, pp.~6--7]{sze26}, and analyzes mismatched-source redundancy and Kullback--Leibler-optimal frequency normalization, including rate non-optimality at $b = 2$, $M = 4$, $K = 1$, and $q = (3/8, 5/8)$~\cite[Theorem~3, Corollaries 3--4, and Proposition~2, pp.~7--8]{sze26}. In Section~VII (Conclusions), first open question, p.~8 of~\cite{sze26}, Szewczyk poses the problem of determining the exact worst-case supremum at fixed $K$ for alphabets of bounded size $\sigma$, pointing out that the approaching construction of~\cite[Lemma~4, pp.~5--6]{sze26} requires $\sigma$ to grow without bound.
+
+When the alphabet size $\sigma$ is bounded, the local chord-gap function
+
+\begin{equation}\label{eq:1.6}
+\Delta_a(u) := \ln(a + u) - (1 - u) \ln a - u \ln(a + 1) \qquad (a > 0, \; u \in [0, 1]),
+\end{equation}
+
+whose unique global maximizer on $[0, 1]$ at $a = K$ is
+
+\begin{equation}\label{eq:1.7}
+u_K^* := \frac{1}{\ln(1 + 1/K)} - K \in \left(\frac{K}{2 K + 1}, \frac{1}{2}\right) \qquad \text{with} \qquad \frac{\Delta_K(u_K^*)}{\ln 2} = U(K),
+\end{equation}
+
+cannot be maximized independently across states because the $\sigma$ backward transitions are rigidly coupled by arithmetic conservation. At an unsplit absorbing state $y = K M + r$ on level $K$ with shifts $j_s \ge 1$, the fixed-point relations $b^{j_s} (K + \mathbf{1}_{s \in S}) f_s = y$ enforce the Kraft identity $\sum_{s = 0}^{\sigma - 1} b^{-j_s} = 1$, which has no solution when $\sigma < b$ and quantizes every proper subset sum $z = \sum_{s \in S} b^{-j_s}$ to the discrete grid $\{j / b^t : 1 \le j < b^t\}$ with $t = \lfloor (\sigma - 1) / (b - 1) \rfloor$ when $\sigma \ge b$. Beyond single-state fixed points, however, arbitrary finite tables support multi-state boundary cycles, interior symbol splitting, level excursions into $[(K + 1) M, b K M)$, and---for $w > 1$---drifting boundary trajectories across $[L, 2^w L)$ whose redundancy exceeds every single-state fixed point by an exponential factor. In this paper we resolve all four regimes: the exact all-$K$ binary and ternary radix-$2$ suprema together with universal finite-period rigidity, the general-radix caterpillar prefix-tree envelope with $O(b^{-2 t})$ exponential convergence and exact radix-$2$ first-jump thresholds, the sharp all-radix asymptotic phase transition at $\sigma = b$, and the $\Theta_{K, \sigma}(1/w)$ inverse-word-size scaling law.
+
+\subsection{Main results}
+
+Write $h_2(x) := (-x \ln x - (1 - x) \ln(1 - x)) / \ln 2$ for the binary entropy function, $u_K := K / (2 K + 1)$, and
+
+\begin{equation}\label{eq:1.8}
+T(K) := 1 - h_2\left(\frac{K}{2 K + 1}\right) = \frac{\Delta_K(K / (2 K + 1))}{\ln 2} \qquad (K \ge 1).
+\end{equation}
+
+Our upper bounds and rigidity theorems are formulated in the general setting of period-$M$ spreads $\pi : \{0, \dots, M - 1\} \to \{0, \dots, \sigma - 1\}$ with arbitrary integers $b \ge 2$, $K \ge 1$, $M \ge 1$, and positive symbol frequencies $f_s = |\{i < M : \pi(i) = s\}| \ge 1$ (Section~2.1). Contiguous spreads recover streaming rANS on arbitrary dyadic and non-dyadic table sizes $M$, while non-contiguous spreads at $b = 2$ and $K = 1$ encompass arbitrary symbol-spread tables in Duda's tabled ANS (tANS)~\cite{dud13}.
+
+\begin{theorem}[{Exact all-$K$ binary and ternary radix-$2$ suprema and universal rigidity}]\label{env:1.1}
+\leavevmode
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Single-symbol alphabet.} For every $w \ge 1$ and $\kappa \ge 0$, $r_{2^w}(2^\kappa; 1) = 0$.
+\item \emph{Exact binary and ternary collapse across all $K = 2^\kappa$.} For every $\kappa \ge 0$ and $K = 2^\kappa$,
+\begin{equation}\label{eq:1.9}
+r_2(K; 2) = r_2^{\le}(K; 2) = r_2(K; 3) = r_2^{\le}(K; 3) = T(K) = 1 - h_2\left(\frac{K}{2 K + 1}\right) < U(K),
+\end{equation}
+\end{enumerate}
+and the common supremum $T(K)$ is strictly unattainable on dyadic tables: every $R$ realized by a binary or ternary radix-$2$ streaming rANS table with $M = 2^m$ satisfies $R < T(K)$. At $\kappa = 0$ ($K = 1$),
+\begin{equation}\label{eq:1.10}
+r_2(1; 2) = r_2(1; 3) = \frac{5}{3} - \log_2 3 < \log_2\left(\frac{16}{11}\right) - \frac{5}{11} \le r_2(1; 4).
+\end{equation}
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Exact second- and fourth-order asymptotics.} As $K \to \infty$ through positive integers,
+\begin{equation}\label{eq:1.11}
+K^2 T(K) \to \frac{1}{8 \ln 2}, \qquad K^2 U(K) \to \frac{1}{8 \ln 2}, \qquad K^4 (U(K) - T(K)) \to \frac{1}{72 \ln 2}.
+\end{equation}
+\item \emph{Universal binary period-$M$ and tANS rigidity.} For all integers $K \ge 1$ and $M \ge 2$ and every (not necessarily contiguous) valid binary period-$M$ spread $\pi : \{0, \dots, M - 1\} \to \{0, 1\}$, its matched asymptotic redundancy satisfies $R \le T(K)$, with equality $R = T(K)$ if and only if there exist $s \in \{0, 1\}$ and $r \in \{1, \dots, M - 1\}$ such that $(2 K + 1) r = K M$, $\pi(i) = s$ for all $0 \le i < r$, and $\pi(i) = 1 - s$ for all $r \le i < M$. Specializing to $K = 1$ gives $R \le 5/3 - \log_2 3$ for every binary tANS spread of arbitrary period $L \ge 2$, with equality if and only if $3 \mid L$ and $\pi$ places $L / 3$ copies of one symbol followed by $2 L / 3$ copies of the other.
+\item \emph{Universal ternary contiguous rANS rigidity.} For all integers $K \ge 1$ and $M \ge 3$, every positive frequency triple $f = (f_0, f_1, f_2)$ with $f_0 + f_1 + f_2 = M$, and its contiguous spread $\pi$, the matched asymptotic redundancy satisfies $R \le T(K)$, with equality $R = T(K)$ if and only if either
+\begin{equation}\label{eq:1.12}
+(2 K + 1) f_0 = K M \quad \text{and} \quad 2 (2 K + 1) f_1 = 2 (2 K + 1) f_2 = (K + 1) M,
+\end{equation}
+\end{enumerate}
+or
+\begin{equation}\label{eq:1.13}
+2 (2 K + 1) f_0 = 2 (2 K + 1) f_1 = K M \quad \text{and} \quad (2 K + 1) f_2 = (K + 1) M,
+\end{equation}
+which in particular requires $2 (2 K + 1) \mid M$.
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Multi-word binary $w$-cycles and strict improvement over~\cite[Corollary~1, p.~6]{sze26}.} For every $w \ge 1$, $\kappa \ge 0$ ($K = 2^\kappa$), and $m$ with $2^m \ge 2 (2^w K + 1)$, set $D = 2^w K + 1$ and $f_0(m) = \lfloor (2^{w - 1} K \cdot 2^m + D - 1) / D \rfloor$. The binary streaming rANS model $f = (f_0(m), 2^m - f_0(m))$ has exact matched redundancy $1 - h_2(f_0(m) / 2^m)$, giving $r_{2^w}(K; 2) \ge 1 - h_2(2^{w - 1} K / (2^w K + 1))$. At $w = 1$ and every $\kappa \ge 1$, the slice $m = 2 \kappa + 2$ ($M_0 = 4 K^2$) satisfies $f_0(2 \kappa + 2) = M_0 / 2 - (K - 1)$, coinciding identically with Szewczyk's binary table~\cite[Corollary~1, p.~6]{sze26}, whereas every larger dyadic table $m \ge 2 \kappa + 3$ ($M = 2^m \ge 8 K^2$) satisfies the strict inequality $1 - h_2(f_0(m) / 2^m) > 1 - h_2(f_0(2 \kappa + 2) / M_0)$ and converges upward to $T(K)$ as $m \to \infty$, sharpening the asymptotic lower bound of~\cite[Corollary~1, p.~6]{sze26} from $1 / (8 K^2 \ln 2) - 1 / (4 K^3 \ln 2) + O(K^{-4})$ to $T(K) = 1 / (8 K^2 \ln 2) - 1 / (8 K^3 \ln 2) + O(K^{-4})$.
+\end{enumerate}
+\end{theorem}
+
+Table~\ref{tab:radix2} records $T(K)$, $U(K)$, $U(K) - T(K)$, $T(K) / U(K)$, and the exact first-jump threshold $\sigma_*(K)$ with envelope value $U_2(K; \sigma_*(K))$ for $K = 2^\kappa$, $0 \le \kappa \le 5$. Passing from two to three symbols yields zero increase in the worst-case matched streaming rANS redundancy at every single $K = 2^\kappa$, while adding a fourth symbol at $K = 1$ jumps by $4.3188 \times 10^{-3}$ bits per symbol and closes $98.89\%$ of the gap to $U(1)$.
+
+\begin{table}[htbp]
+\centering
+\caption{Exact radix-$2$ binary and ternary worst-case streaming rANS redundancy $T(K) = r_2(K; 2) = r_2(K; 3)$ (bits per symbol), unbounded-alphabet Specht ceiling $U(K)$, strict gap $U(K) - T(K)$, ratio $T(K) / U(K)$, and exact first-jump threshold $\sigma_*(K)$ with envelope value $U_2(K; \sigma_*(K))$ (attained at $u = 5/11, 10/19, 36/71, 136/271, 528/1055, 2080/4159$ respectively) for $K = 2^\kappa$, $0 \le \kappa \le 5$. As $K \to \infty$, $K^2 T(K)$ and $K^2 U(K)$ converge to $1 / (8 \ln 2) \approx 0.18033688$, and $K^4 (U(K) - T(K))$ converges to $1 / (72 \ln 2) \approx 0.02003743$.}
+\label{tab:radix2}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}rrcrrrrrr@{}}
+\toprule
+$\kappa$ & $K$ & $u_K$ & $T(K) = r_2(K; 2) = r_2(K; 3)$ & $U(K)$ & $U(K) - T(K)$ & $T(K) / U(K)$ & $\sigma_*(K)$ & $U_2(K; \sigma_*(K))$ \\
+\midrule
+$0$ & $1$ & $1/3$ & $0.08170417$ & $0.08607133$ & $4.3672 \times 10^{-3}$ & $0.94926108$ & $4$ & $0.08602293$ \\
+$1$ & $2$ & $2/5$ & $0.02904941$ & $0.02958029$ & $5.3088 \times 10^{-4}$ & $0.98205292$ & $4$ & $0.02915999$ \\
+$2$ & $4$ & $4/9$ & $0.00892394$ & $0.00897332$ & $4.9379 \times 10^{-5}$ & $0.99449713$ & $5$ & $0.00894983$ \\
+$3$ & $8$ & $8/17$ & $0.00249745$ & $0.00250130$ & $3.8498 \times 10^{-6}$ & $0.99846089$ & $6$ & $0.00249994$ \\
+$4$ & $16$ & $16/33$ & $0.00066250$ & $0.00066277$ & $2.7055 \times 10^{-7}$ & $0.99959179$ & $7$ & $0.00066269$ \\
+$5$ & $32$ & $32/65$ & $0.00017074$ & $0.00017076$ & $1.7964 \times 10^{-8}$ & $0.99989480$ & $8$ & $0.00017075$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{theorem}[{General-radix caterpillar envelope, exponential sandwich, and first-jump threshold}]\label{env:1.2}
+For integers $b \ge 2$, $K \ge 1$, and $\sigma \ge b$, set $t := \lfloor (\sigma - 1) / (b - 1) \rfloor \ge 1$ and
+\begin{equation}\label{eq:1.14}
+U_b(K; \sigma) := \max_{1 \le j < b^t} \frac{\Delta_K(u_{b, K, t}(j))}{\ln 2}, \qquad u_{b, K, t}(j) := \frac{K j}{b^t (K + 1) - j}.
+\end{equation}
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Prefix-tree subset-sum characterization.} For every $z \in \mathbb{R}$, there exist an integer $n \le \sigma$, integers $\ell_0, \dots, \ell_{n - 1} \ge 1$ satisfying $\sum_{i = 0}^{n - 1} b^{-\ell_i} = 1$, and a nonempty proper subset $S \subset \{0, \dots, n - 1\}$ with $z = \sum_{i \in S} b^{-\ell_i}$ if and only if $z = j / b^t$ for some integer $1 \le j < b^t$.
+\item \emph{Caterpillar lower bound and $O(b^{-2 t})$ exponential convergence.} For every $w \ge 1$, $\kappa \ge 0$ ($b = 2^w$, $K = 2^\kappa$), and $\sigma \ge b$, one has $\Delta_K(u_{b, K, t}(j)) / \ln 2 \le r_b(K; \sigma)$ for all $1 \le j < b^t$, and therefore
+\begin{equation}\label{eq:1.15}
+U_b(K; \sigma) \le r_b(K; \sigma) \le r_b^{\le}(K; \sigma) \le U(K), \qquad U(K) - r_b(K; \sigma) \le \frac{(K + 1)^2}{8 K^4 \ln 2} \cdot \frac{1}{b^{2 t}}.
+\end{equation}
+\item \emph{Four-symbol separation and exact radix-$2$ first-jump threshold.} At $b = 2$ and $\sigma = 4$ ($t = 3$, $j = 5$),
+\begin{equation}\label{eq:1.16}
+r_2(1; 4) \ge \frac{\ln(16/11)}{\ln 2} - \frac{5}{11} > T(1), \qquad r_2(2; 4) \ge \frac{\Delta_2(10/19)}{\ln 2} > T(2).
+\end{equation}
+\end{enumerate}
+For every $\sigma \ge 2$, the strict inequality $U_2(1; \sigma) > T(1)$ holds if and only if $\sigma \ge 4$; for every $\kappa \ge 1$ and $\sigma \ge 2$, the strict inequality $U_2(2^\kappa; \sigma) > T(2^\kappa)$ holds if and only if $\sigma \ge \kappa + 3$. Consequently $r_2(1; \sigma) > T(1)$ for all $\sigma \ge 4$ and $r_2(2^\kappa; \sigma) > T(2^\kappa)$ for all $\kappa \ge 1$ and $\sigma \ge \kappa + 3$.
+\end{theorem}
+
+\begin{theorem}[{Uniform sub-radix escape and sharp all-radix asymptotic phase transition}]\label{env:1.3}
+\leavevmode
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Uniform sub-radix escape.} For all integers $b \ge 4$, $K \ge 1$, $M \ge 1$, and $2 \le \sigma < b$, and every valid period-$M$ spread $\pi : \{0, \dots, M - 1\} \to \{0, \dots, \sigma - 1\}$, its matched asymptotic redundancy $R$ satisfies
+\begin{equation}\label{eq:1.17}
+R \le \left(1 - \frac{1}{4096 \, b^2 (2 \sigma + 1)}\right) U(K).
+\end{equation}
+\item \emph{Sharp phase transition at $\sigma = 2^w$.} For every $w \ge 1$ and $\sigma \ge 2$, the inequality $\sigma \ge 2^w$ is equivalent to each of the three asymptotic relations
+\begin{equation}\label{eq:1.18}
+\lim_{\kappa \to \infty} \frac{r_{2^w}(2^\kappa; \sigma)}{U(2^\kappa)} = 1, \qquad \lim_{\kappa \to \infty} (2^\kappa)^2 r_{2^w}(2^\kappa; \sigma) = \frac{1}{8 \ln 2}, \qquad \lim_{\kappa \to \infty} \frac{r_{2^w}^{\le}(2^\kappa; \sigma)}{U(2^\kappa)} = 1.
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[{Universal inverse-word-size bound and $\Theta_{K, \sigma}(1/w)$ scaling law}]\label{env:1.4}
+\leavevmode
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Universal $O(1/w)$ upper bound.} For every $w \ge 1$, $\kappa \ge 0$ ($K = 2^\kappa$), and $\sigma \ge 1$,
+\begin{equation}\label{eq:1.19}
+r_{2^w}(K; \sigma) \le \frac{(K + 1)^2 (\log_2 \sigma + U(K))}{w \, K^4 \ln 2}.
+\end{equation}
+\item \emph{Explicit all-$w$ constant and matching $\Theta_{K, \sigma}(1/w)$ scaling.} For every $w \ge 1$, $r_{2^w}(1; 2) \ge 1 / (8000 w)$. Moreover, for every $\kappa \ge 0$ and $\sigma \ge 2$, there exist constants $0 < c_1 \le c_2$ depending solely on $(\kappa, \sigma)$ such that
+\begin{equation}\label{eq:1.20}
+\frac{c_1}{w} \le r_{2^w}(2^\kappa; \sigma) \le \frac{c_2}{w} \qquad \text{for every } w \ge 1.
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\subsection{Organization and open questions}
+
+Section~2 develops stationary boundary-chain duality on general period-$M$ spreads together with the exact matched residual identity and sharp derivative-certified estimates for $\Delta_a$, $U(K)$, and $T(K)$. Section~3 establishes the multi-word binary $w$-cycle family, its comparison with~\cite[Corollary~1, p.~6]{sze26}, the exact second- and fourth-order asymptotics \eqref{eq:1.11}, and the universal binary $(4, 5)$ two-step contraction over arbitrary non-contiguous period-$M$ spreads. Section~4 proves the complete prefix-tree subset-sum theorem, the stationary ray-concentration lemma, the dyadic caterpillar boundary-ray lower bound, the exponential $O(b^{-2 t})$ sandwich, the four-symbol separation at $K = 1$ and $K = 2$, and the exact radix-$2$ first-jump threshold $\sigma_*(2^\kappa)$. Section~5 proves the all-$K$ ternary $(4, 5)$ weighted contraction and universal ternary contiguous rANS rigidity, combining the three-segment piecewise-parabolic boundary penalty with a weighted two-child variance decomposition and a tangent cut at $u_0 = 3/5$ for $K = 1$. Section~6 proves the uniform sub-radix escape inequality, the all-radix asymptotic phase transition at $\sigma = 2^w$, the one-step harmonic-drift upper bound \eqref{eq:1.19}, and the stationary wrap-around concentration lower bounds yielding $r_{2^w}(1; 2) \ge 1 / (8000 w)$ and \eqref{eq:1.20}. Section~7 presents the combined resolution theorem and documents the complete Lean 4 formalization~\cite{dem21,mat20}.
+
+Several natural open problems remain beyond Theorems 1.1--1.4. First, at radix $b = 2$ and $\kappa \ge 2$ ($K = 2^\kappa \ge 4$), Theorem~\ref{env:1.2}(3) proves that $U_2(K; \sigma) = T(K)$ for all $2 \le \sigma \le \kappa + 2$ while $r_2(K; \sigma) \ge U_2(K; \sigma) > T(K)$ for all $\sigma \ge \kappa + 3$, and Theorem~\ref{env:1.1}(2) establishes $r_2(K; 2) = r_2(K; 3) = T(K)$; determining whether $r_2(2^\kappa; \sigma) = T(2^\kappa)$ persists throughout the intermediate plateau $4 \le \sigma \le \kappa + 2$ when $\kappa \ge 2$, or whether multi-state non-absorbing boundary cycles already surpass $T(2^\kappa)$ there, remains open. Second, closed-form evaluation of $r_2(K; \sigma)$ for fixed $\sigma \ge 4$ (including whether $r_2(K; \sigma)$ coincides with $U_2(K; \sigma)$, starting with $r_2(1; 4)$ versus $\log_2(16/11) - 5/11$), extension of Theorem~\ref{env:1.1}(5) to arbitrary non-contiguous ternary period-$M$ spreads, exact determination of $r_b(K; \sigma)$ and the sub-Specht constant $\lim_{\kappa \to \infty} (2^\kappa)^2 r_b(2^\kappa; \sigma)$ for $b = 2^w \ge 4$ and $2 \le \sigma < b$, and identification of the sharp constant $\lim_{w \to \infty} w \, r_{2^w}(K; \sigma)$ remain open. Third, the remaining three problems listed in~\cite[Section~VII, p.~8]{sze26}---identifying and efficiently computing the redundancy-minimizing spread for a given source and table size, finding the frequencies minimizing the actual streaming rate, and extending the boundary-chain identity to sources with memory or block-estimated models---remain open directions.
+
+\section{Boundary-Chain Duality and Chord-Gap Calculus}
+
+\subsection{Period-$M$ spreads and finite-block stationary duality}
+
+Let $b \ge 2$, $K \ge 1$, $M \ge 1$, and $\sigma \ge 1$ be integers. A map $\pi : \{0, \dots, M - 1\} \to \{0, \dots, \sigma - 1\}$ is a \emph{valid period-$M$ spread} for $(b, K, M, \sigma)$ if every symbol frequency $f_s := |\{i < M : \pi(i) = s\}|$ satisfies $f_s \ge 1$; partitioning $\{0, \dots, M - 1\}$ by fibers gives $\sum_{s = 0}^{\sigma - 1} f_s = M$. For each symbol $s$ and integer $r \ge 0$, define the prefix count $N_s(r) := |\{i < M : i < r \text{ and } \pi(i) = s\}|$, which satisfies $0 \le N_s(r) \le f_s$ and $\sum_{s = 0}^{\sigma - 1} N_s(r) = \min(r, M)$. For $0 \le j < f_s$, the map $i \mapsto N_s(i)$ is a strictly increasing bijection from $\{i < M : \pi(i) = s\}$ onto $\{0, \dots, f_s - 1\}$; write $\mathrm{slot}_\pi(s, j) \in \{0, \dots, M - 1\}$ for its inverse, characterized by $\pi(\mathrm{slot}_\pi(s, j)) = s$ and $N_s(\mathrm{slot}_\pi(s, j)) = j$.
+
+On the finite state interval $I := [K M, b K M) \cap \mathbb{Z}$, define the forward coding map $C_\pi(s, z) := M \lfloor z / f_s \rfloor + \mathrm{slot}_\pi(s, z \bmod f_s)$, the streaming transition $\Phi_\pi(s, x) := C_\pi(s, \lfloor x / b^{k_\pi(s, x)} \rfloor)$, and the word-emission count
+
+\begin{equation}\label{eq:2.1}
+k_\pi(s, x) := \begin{cases} 0 & \text{if } x < b K f_s, \\ \lfloor \log_b(\lfloor x / (K f_s) \rfloor) \rfloor & \text{if } x \ge b K f_s. \end{cases}
+\end{equation}
+
+Define the backward pre-image $\psi_s(y) := \lfloor y / M \rfloor f_s + N_s(y \bmod M)$, the renormalization shift
+
+\begin{equation}\label{eq:2.2}
+j_s(y) := \begin{cases} 0 & \text{if } \psi_s(y) \ge K M, \\ \lfloor \log_b(\lfloor (K M - 1) / \psi_s(y) \rfloor) \rfloor + 1 & \text{if } \psi_s(y) < K M, \end{cases}
+\end{equation}
+
+and the backward boundary transition $g_s(y) := b^{j_s(y)} \psi_s(y)$ (compare~\cite[Definition 3, p.~3]{sze26}). We say that $\pi$ is \emph{contiguous} with frequency vector $f$ if $\pi(i) = s$ whenever $c_s \le i < c_s + f_s$, where $c_s = \sum_{r < s} f_r$; in that case $\mathrm{slot}_\pi(s, j) = c_s + j$, $N_s(r) = \min(\max(r - c_s, 0), f_s)$, and for $b = 2^w$, $K = 2^\kappa$, and $M = 2^m$ the forward transition $\Phi_\pi$ and bit emission $(\log_2 b) k_\pi = w k_\pi$ agree identically with the streaming rANS transition \eqref{eq:1.1}--\eqref{eq:1.2}.
+
+Given a valid source $q = (q_0, \dots, q_{\sigma - 1})$ ($q_s \ge 0$, $\sum_{s = 0}^{\sigma - 1} q_s = 1$) with Shannon entropy $H(q) := -\sum_{s = 0}^{\sigma - 1} q_s \ln q_s / \ln 2$ (under the standard convention $0 \ln 0 = 0$), define $E_0^{\mathrm{wd}}(x) := 0$ and $E_{n + 1}^{\mathrm{wd}}(x) := \sum_{s = 0}^{\sigma - 1} q_s (k_\pi(s, x) + E_n^{\mathrm{wd}}(\Phi_\pi(s, x)))$, and define the local Kullback--Leibler divergence
+
+\begin{equation}\label{eq:2.3}
+\delta_\pi(y; q) := \frac{1}{\ln 2} \sum_{s = 0}^{\sigma - 1} q_s \ln\left(\frac{q_s \, y}{\psi_s(y)}\right) \qquad (y \in I).
+\end{equation}
+
+A function $\nu : \mathbb{Z}_{\ge 0} \to \mathbb{R}$ is \emph{boundary-stationary} for $(b, K, \pi, q)$ if $\nu(y) \ge 0$ for all $y$, $\nu(y) = 0$ for $y \notin I$, $\sum_{y \in I} \nu(y) = 1$, and $\sum_{y \in I} \nu(y) \sum_{s : g_s(y) = y'} q_s = \nu(y')$ for all $y' \in I$. The spread $\pi$ has asymptotic redundancy $R$ under $q$ if $(\ln b / \ln 2) E_n^{\mathrm{wd}}(x) / n \to H(q) + R$ as $n \to \infty$ for every $x \in I$. The \emph{matched source} of $\pi$ is $p_s := f_s / M > 0$.
+
+\begin{lemma}[{Conservation and one-step indicator coupling}]\label{env:2.1}
+For every valid period-$M$ spread $\pi$, every $s \in \{0, \dots, \sigma - 1\}$, and all $x, y \in I = [K M, b K M)$:
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item $1 \le K f_s \le \psi_s(y) \le \min(y, b K f_s)$, $\sum_{s = 0}^{\sigma - 1} \psi_s(y) = y$, $g_s(y) \in I$, and $b^j \psi_s(y) < K M$ for every $0 \le j < j_s(y)$. In particular, if $b^j \psi_s(y) \in I$ for a nonnegative integer $j$, then $j = j_s(y)$ and $g_s(y) = b^j \psi_s(y)$.
+\item $\Phi_\pi(s, x) \in I$ and $k_\pi(s, x) + \mathbf{1}_{x < g_s(y)} = j_s(y) + \mathbf{1}_{\Phi_\pi(s, x) < y}$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Write $y = a M + r$ with $K \le a \le b K - 1$ and $0 \le r < M$. Since $0 \le N_s(r) \le f_s$ and $f_s \ge 1$, we have $1 \le K f_s \le a f_s \le \psi_s(y) \le (a + 1) f_s \le b K f_s$, while summing over $s$ yields $\sum_{s = 0}^{\sigma - 1} \psi_s(y) = a M + r = y$ and hence $\psi_s(y) \le y$. If $\psi_s(y) \ge K M$, then $j_s(y) = 0$ and $g_s(y) = \psi_s(y) \in [K M, y] \subseteq I$. If $\psi_s(y) < K M$, let $d = j_s(y) - 1 = \lfloor \log_b(\lfloor (K M - 1) / \psi_s(y) \rfloor) \rfloor \ge 0$; by definition of the integer base-$b$ logarithm, $b^d \psi_s(y) \le K M - 1 < K M \le b^{d + 1} \psi_s(y) \le b (K M - 1) < b K M$, proving $g_s(y) \in I$, $b^j \psi_s(y) < K M$ for all $0 \le j < j_s(y)$, and uniqueness of $j$ with $b^j \psi_s(y) \in I$.
+
+For part (2), set $k = k_\pi(s, x)$, $j = j_s(y)$, and $z = \lfloor x / b^k \rfloor$. By \eqref{eq:2.1} and $x \ge K M \ge K f_s$, we have $b^k K f_s \le x < b^{k + 1} K f_s$, so $K f_s \le z < b K f_s$ and $\Phi_\pi(s, x) = C_\pi(s, z) \in I$. Writing $z = u f_s + v$ with $0 \le v < f_s$ and $i = \mathrm{slot}_\pi(s, v) \in [0, M)$, one has $u M + i < a M + r$ if and only if either $u < a$ or ($u = a$ and $i < r$); because $\pi(i) = s$ and $N_s(i) = v$, the condition $i < r$ holds if and only if $v < N_s(r)$, so $\Phi_\pi(s, x) < y$ holds if and only if $z < \psi_s(y)$. Furthermore, $x < b K M \le b \cdot b^j \psi_s(y) \le b^{j + 2} K f_s$ implies $k \le j + 1$, whereas $k + 2 \le j$ would imply $K M > b^{j - 1} \psi_s(y) \ge b^{k + 1} K f_s > x \ge K M$. Hence $k - j \in \{-1, 0, 1\}$. When $k = j$, the inequality $\lfloor x / b^j \rfloor < \psi_s(y)$ holds if and only if $x < b^j \psi_s(y) = g_s(y)$, so both indicators match. When $k = j - 1$, one has $x < b^j K f_s \le g_s(y)$ and $b^{j - 1} \psi_s(y) < K M \le x$, so $z = \lfloor x / b^{j - 1} \rfloor \ge \psi_s(y)$ and both sides equal $j$. When $k = j + 1$, one has $x \ge b^{j + 1} K f_s = b^j (b K f_s) \ge g_s(y)$ and $x < b K M \le b^{j + 1} \psi_s(y)$, so $z = \lfloor x / b^{j + 1} \rfloor < \psi_s(y)$ and both sides equal $j + 1$.
+\end{proof}
+
+\begin{theorem}[{Existence of boundary-stationary distributions}]\label{env:2.2}
+Every valid period-$M$ spread $\pi$ for $(b, K, M, \sigma)$ and every valid source $q$ possess a boundary-stationary distribution $\nu$ supported on $I = [K M, b K M)$.
+\end{theorem}
+
+\begin{proof}
+The finite-state Markov operator $(T \mu)(y') := \sum_{y \in I} \mu(y) \sum_{s : g_s(y) = y'} q_s$ maps the compact simplex $\Delta(I) := \{\mu \in [0, 1]^I : \sum_{y \in I} \mu(y) = 1\}$ into itself because $g_s(y) \in I$, $q_s \ge 0$, and $\sum_{s = 0}^{\sigma - 1} q_s = 1$. Fix $\mu_0 = \mathbf{1}_{\{K M\}} \in \Delta(I)$ and consider the Cesaro averages $\bar{\mu}_N := N^{-1} \sum_{r = 0}^{N - 1} T^r \mu_0 \in \Delta(I)$ for $N \ge 1$, which satisfy $|(T \bar{\mu}_N)(y') - \bar{\mu}_N(y')| = N^{-1} |(T^N \mu_0)(y') - \mu_0(y')| \le N^{-1}$ for all $y' \in I$. By sequential compactness of $\Delta(I)$, a subsequence converges pointwise on $I$ to a limit $\nu \in \Delta(I)$; extending $\nu$ by $0$ outside $I$ gives a boundary-stationary distribution.
+\end{proof}
+
+\begin{theorem}[{Boundary drift-rate identity}]\label{env:2.3}
+For every valid period-$M$ spread $\pi$, valid source $q$, and boundary-stationary distribution $\nu$ on $I$,
+\begin{equation}\label{eq:2.4}
+\frac{\ln b}{\ln 2} \sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} q_s \, j_s(y) = H(q) + \sum_{y \in I} \nu(y) \, \delta_\pi(y; q).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Since $y \ge 1$ and $\psi_s(y) \ge 1$, taking logarithms of $g_s(y) = b^{j_s(y)} \psi_s(y)$ gives $(\ln b) j_s(y) = (\ln g_s(y) - \ln y) + \ln(y / \psi_s(y))$, and for every $s$, $q_s \ln(y / \psi_s(y)) = -q_s \ln q_s + q_s \ln(q_s y / \psi_s(y))$. Averaging over $s$ and $\nu(y)$, stationarity gives $\sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} q_s \ln g_s(y) = \sum_{y' \in I} \nu(y') \ln y'$, canceling the log-state increment identically; dividing by $\ln 2$ yields \eqref{eq:2.4}.
+\end{proof}
+
+\begin{theorem}[{Boundary-chain finite-block bound and redundancy duality; compare~\cite[Theorem~2, p.~4]{sze26}}]\label{env:2.4}
+Under the hypotheses of Theorem~\ref{env:2.3}, let $R := \sum_{y \in I} \nu(y) \, \delta_\pi(y; q)$. Then $R \ge 0$, every $x \in I$ and $n \ge 0$ satisfy
+\begin{equation}\label{eq:2.5}
+\left|\frac{\ln b}{\ln 2} E_n^{\mathrm{wd}}(x) - n (H(q) + R)\right| \le \frac{\ln b}{\ln 2},
+\end{equation}
+and $\pi$ has unique asymptotic redundancy $R$ under $q$.
+\end{theorem}
+
+\begin{proof}
+For each $y \in I$, applying $\ln t \le t - 1$ to $t = \psi_s(y) / (q_s y) > 0$ whenever $q_s > 0$ yields $(\ln 2) \delta_\pi(y; q) \ge \sum_{s : q_s > 0} (q_s - \psi_s(y) / y) \ge 1 - y^{-1} \sum_{s = 0}^{\sigma - 1} \psi_s(y) = 0$, whence $R \ge 0$. Set $F(x) := \sum_{y \in I} \nu(y) \mathbf{1}_{x < y} \in [0, 1]$ and $\mu := \sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} q_s j_s(y)$. Averaging Lemma~\ref{env:2.1}(2) against $\sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} q_s$ and applying stationarity $\sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} q_s \mathbf{1}_{x < g_s(y)} = F(x)$ gives $\sum_{s = 0}^{\sigma - 1} q_s k_\pi(s, x) = \mu - F(x) + \sum_{s = 0}^{\sigma - 1} q_s F(\Phi_\pi(s, x))$ for all $x \in I$. Induction on $n$ shows $E_n^{\mathrm{wd}}(x) = n \mu + G_n(x) - F(x)$ with $G_n(x) \in [0, 1]$, hence $|E_n^{\mathrm{wd}}(x) - n \mu| \le 1$. Multiplying by $\ln b / \ln 2$ and substituting \eqref{eq:2.4} yields \eqref{eq:2.5}; dividing by $n$ as $n \to \infty$ proves convergence to $H(q) + R$ and uniqueness of $R$.
+\end{proof}
+
+\subsection{Matched residual identity, chord-gap estimates, and well-posedness}
+
+For the matched source $p_s = f_s / M$ and any state $y = a M + r \in I$ ($K \le a < b K$, $0 \le r < M$, $u = r / M \in [0, 1)$), the symbol split ratios $\xi_s := N_s(r) / f_s \in [0, 1]$ satisfy $\sum_{s = 0}^{\sigma - 1} p_s \xi_s = u$ and $p_s y / \psi_s(y) = (a + u) / (a + \xi_s)$. Rearranging \eqref{eq:2.3} yields the exact matched residual identity (compare~\cite[Lemma~3, p.~5]{sze26})
+
+\begin{equation}\label{eq:2.6}
+(\ln 2) \, \delta_\pi(y; p) = \Delta_a(u) - \sum_{s = 0}^{\sigma - 1} p_s \, \Delta_a(\xi_s).
+\end{equation}
+
+Write $\widetilde{U}(a) := a \ln(1 + 1/a) - 1 - \ln(a \ln(1 + 1/a))$ and $\widetilde{T}(a) := \Delta_a(a / (2 a + 1))$ for $a > 0$, so that $U(K) = \widetilde{U}(K) / \ln 2$.
+
+\begin{theorem}[{Chord-gap identities and sharp two-sided estimates}]\label{env:2.5}
+\leavevmode
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item For every integer $K \ge 1$, $T(K) = 1 - h_2(K / (2 K + 1)) = \Delta_K(K / (2 K + 1)) / \ln 2$, and $T(1) = 5/3 - \ln 3 / \ln 2$.
+\item For every $a > 0$ and all $u, u_0 \in [0, 1]$, with $\Delta_a'(u_0) = (a + u_0)^{-1} - \ln(1 + 1/a)$,
+\begin{equation}\label{eq:2.7}
+\frac{(u - u_0)^2}{2 (a + 1)^2} \le \Delta_a(u_0) + \Delta_a'(u_0) (u - u_0) - \Delta_a(u) \le \frac{(u - u_0)^2}{2 a^2}.
+\end{equation}
+\end{enumerate}
+In particular $\Delta_a(0) = \Delta_a(1) = 0$, $\Delta_a(u) > 0$ on $(0, 1)$, and $\Delta_a$ attains its unique maximum on $[0, 1]$ at $u_a^* := 1 / \ln(1 + 1/a) - a \in (a / (2 a + 1), 1/2)$ with $\Delta_a(u_a^*) = \widetilde{U}(a) < 1 / (8 a^2)$ and $(u - u_a^*)^2 / (2 (a + 1)^2) \le \widetilde{U}(a) - \Delta_a(u) \le (u - u_a^*)^2 / (2 a^2)$. Furthermore, $\widetilde{U}(a)$ is strictly decreasing on $(0, \infty)$, and $\Delta_a(1 - v) < \Delta_a(v)$ for every $v \in (0, 1/2)$.
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item For every $a \ge 1$, set $D := 2 a + 1$, $u_a := a / D$, $m_a := \Delta_a'(u_a) = D / (2 a (a + 1)) - \ln(1 + 1/a)$, and $c_a := \ln(1 + 1/a) - 1 / (a + 1) > 0$. Then
+\begin{equation}\label{eq:2.8}
+\frac{2}{D} + \frac{2}{3 D^3} < \ln\left(1 + \frac{1}{a}\right) < \frac{2}{D} + \frac{2}{3 D^3} + \frac{2}{5 D^5} \cdot \frac{D^2}{D^2 - 1},
+\end{equation}
+\end{enumerate}
+which implies $4 / (3 D^3) < m_a < 5 / (3 D^3)$, $1 / (2 D^2) < \widetilde{T}(a) < \widetilde{U}(a)$, $\widetilde{U}(a) - \widetilde{T}(a) < m_a / (5 D)$, and $\Delta_a(\xi) \ge c_a \xi (1 - \xi)$ for all $\xi \in [0, 1]$, with $c_a > (9/8) D m_a$ for all $a \ge 1$ and $c_a > (6/5) D m_a$ for all $a \ge 2$. Moreover, the level step satisfies $\widetilde{U}(a) - \widetilde{U}(a + 1) > 1 / (8 (a + 1)^3)$ and $\widetilde{U}(a) - \widetilde{U}(a + 1) > 4 (\widetilde{U}(a) - \widetilde{T}(a))$ for all $a \ge 1$, as well as $\widetilde{U}(K) - \widetilde{U}(K + 1) > 36 (\widetilde{U}(K) - \widetilde{T}(K))$ for all integers $K \ge 2$.
+\end{theorem}
+
+\begin{proof}
+Writing $u_K = K / (2 K + 1)$, $1 - u_K = (K + 1) / (2 K + 1)$, and $K + u_K = 2 K (K + 1) / (2 K + 1)$, direct algebraic manipulation of logarithms gives $(\ln 2) (1 - h_2(u_K)) = \ln 2 + u_K \ln(K / (2 K + 1)) + (1 - u_K) \ln((K + 1) / (2 K + 1)) = \ln(K + u_K) - (1 - u_K) \ln K - u_K \ln(K + 1) = \Delta_K(u_K)$, and evaluating at $K = 1$ gives $\ln(4/3) - (1/3) \ln 2 = (5/3) \ln 2 - \ln 3$.
+
+Setting $x = 1 / D \in (0, 1/3]$ in $\ln(1 + 1/a) = \ln((1 + x) / (1 - x))$ and differentiating against the truncated odd-power polynomials via $1 + t^2 < (1 - t^2)^{-1} \le 1 + t^2 + t^4 / (1 - x^2)$ for $t \in (0, x)$ yields \eqref{eq:2.8} (and similarly for all $a > 0$). Because $\Delta_a'(u) = (a + u)^{-1} - \ln(1 + 1/a)$ and $\Delta_a''(u) = -(a + u)^{-2} \in [-a^{-2}, -(a + 1)^{-2}]$ on $[0, 1]$, two applications of the mean value theorem yield \eqref{eq:2.7}. By \eqref{eq:2.8}, $2 / D < \ln(1 + 1/a) < D / (2 a (a + 1))$, so $u_a^* = 1 / \ln(1 + 1/a) - a \in (u_a, 1/2)$ satisfies $\Delta_a'(u_a^*) = 0$ and $\Delta_a(u_a^*) = \widetilde{U}(a)$; substituting $u_0 = u_a^*$ into \eqref{eq:2.7} gives the two-sided quadratic sandwich around $u_a^*$, $\widetilde{T}(a) < \widetilde{U}(a)$, and $\widetilde{U}(a) \le (u_a^*)^2 / (2 a^2) < 1 / (8 a^2)$. For $a > 0$, $\widetilde{U}'(a) = (1 - \tau_a^{-1}) (\ln(1 + 1/a) - (a + 1)^{-1}) < 0$ since $\tau_a = a \ln(1 + 1/a) \in (0, 1)$, so $\widetilde{U}$ is strictly decreasing. For $v \in (0, 1/2)$, the function $\phi(v) := \Delta_a(v) - \Delta_a(1 - v)$ vanishes at $0$ and $1/2$ and satisfies $\phi''(v) = (a + 1 - v)^{-2} - (a + v)^{-2} < 0$, so strict concavity gives $\phi(v) > 0$.
+
+Combining $D / (2 a (a + 1)) = 2 / D + 2 / (D (D^2 - 1))$ with \eqref{eq:2.8} gives $4 / (3 D^3) < m_a < (8 a^2 + 8 a + 3) / (6 a (a + 1) D^3) \le 5 / (3 D^3)$ and $\widetilde{T}(a) > 1 / (2 D^2)$ for all $a \ge 1$. On $[u_a, u_a^*] \subset [0, 1/2]$, we have $-\Delta_a''(t) \ge (a + 1/2)^{-2} = 4 / D^2$, so $\widetilde{U}(a) - \widetilde{T}(a) \le m_a (u_a^* - u_a) - (2 / D^2) (u_a^* - u_a)^2 \le D^2 m_a^2 / 8 < m_a / (5 D)$ since $5 (8 a^2 + 8 a + 3) \le 48 a (a + 1)$ for all $a \ge 1$. For the parabolic bound, let $\psi(\xi) := \Delta_a(\xi) - c_a \xi (1 - \xi)$ on $[0, 1]$; then $\psi(0) = \psi(1) = \psi'(1) = 0$ and $\psi''(\xi) = 2 c_a - (a + \xi)^{-2}$ increases strictly on $[0, 1]$, so $\psi'$ is strictly convex with $\psi'(1) = 0$ and $\psi'(0) > 0$, forcing $\psi$ to rise from $0$ to a unique interior maximum and descend back to $0$, hence $\psi(\xi) \ge 0$ on $[0, 1]$. Comparing $c_a > 2 / (D (D + 1)) + 2 / (3 D^3)$ from \eqref{eq:2.8} with $m_a < (8 a^2 + 8 a + 3) / (6 a (a + 1) D^3)$ yields $c_a > (9/8) D m_a$ for $a \ge 1$ and $c_a > (6/5) D m_a$ for $a \ge 2$. Finally, applying the mean value theorem to $-\widetilde{U}'(t) = (\tau_t^{-1} - 1) c_t$ on $[a, a + 1]$ with \eqref{eq:2.8} yields $\widetilde{U}(a) - \widetilde{U}(a + 1) > 1 / (8 (a + 1)^3)$, and comparing with $\widetilde{U}(a) - \widetilde{T}(a) \le D^2 m_a^2 / 8$ proves $\widetilde{U}(a) - \widetilde{U}(a + 1) > 4 (\widetilde{U}(a) - \widetilde{T}(a))$ for all $a \ge 1$ and $\widetilde{U}(K) - \widetilde{U}(K + 1) > 36 (\widetilde{U}(K) - \widetilde{T}(K))$ for all integers $K \ge 2$.
+\end{proof}
+
+\begin{theorem}[{General-radix Specht upper bound; compare~\cite[Theorem~1, p.~2, and Proposition~1, p.~5]{sze26}}]\label{env:2.6}
+For every valid period-$M$ spread $\pi$ for $(b, K, M, \sigma)$ and its matched asymptotic redundancy $R$, one has $0 \le R \le U(K)$.
+\end{theorem}
+
+\begin{proof}
+By Theorems 2.2 and 2.4, $R = \sum_{y \in I} \nu(y) \delta_\pi(y; p) \ge 0$ for a boundary-stationary distribution $\nu$. For every $y = a M + r \in I$ ($a \ge K$, $u = r / M \in [0, 1)$), identity \eqref{eq:2.6} and Theorem~\ref{env:2.5}(2) give $(\ln 2) \delta_\pi(y; p) \le \Delta_a(u) \le \widetilde{U}(a) \le \widetilde{U}(K) = (\ln 2) U(K)$; summing against $\nu$ yields $R \le U(K)$.
+\end{proof}
+
+\begin{theorem}[{Well-posedness of bounded-alphabet rANS suprema and single-symbol vanishing}]\label{env:2.7}
+For all $w \ge 1$, $\kappa \ge 0$, and $\sigma \ge 1$, every valid streaming rANS model $(w, m, \sigma, f)$ possesses a unique asymptotic redundancy $R$, both $r_{2^w}(2^\kappa; \sigma)$ and $r_{2^w}^{\le}(2^\kappa; \sigma)$ are the least upper bounds of their defining sets in \eqref{eq:1.4} and satisfy $0 \le r_{2^w}(2^\kappa; \sigma) \le r_{2^w}^{\le}(2^\kappa; \sigma) \le U(2^\kappa)$, and $r_{2^w}(2^\kappa; 1) = 0$.
+\end{theorem}
+
+\begin{proof}
+Each valid streaming rANS model $(w, m, \sigma, f)$ induces a contiguous valid period-$2^m$ spread with $b = 2^w$ and $K = 2^\kappa$, so Theorems 2.2, 2.4, and 2.6 yield existence, uniqueness, and $0 \le R \le U(2^\kappa)$. Selecting $m$ with $2^m \ge \sigma$ and assigning $f_0 = 2^m - (\sigma - 1)$ and $f_s = 1$ for $1 \le s < \sigma$ shows nonemptiness, establishing the least-upper-bound properties and $0 \le r_{2^w}(2^\kappa; \sigma) \le r_{2^w}^{\le}(2^\kappa; \sigma) \le U(2^\kappa)$. When $\sigma = 1$, $f_0 = 2^m$, $p_0 = 1$, and $\psi_0(y) = y$ for all $y \in I$, so $\delta_\pi(y; p) = 0$ identically and $r_{2^w}(2^\kappa; 1) = 0$.
+\end{proof}
+
+\section{Exact All-$K$ Binary Radix-$2$ Supremum and Universal Period-$M$ Rigidity}
+
+\subsection{Multi-word binary $w$-cycles, Corollary~1 comparison, and asymptotics}
+
+\begin{theorem}[{Multi-word binary $w$-cycle family and improvement over~\cite[Corollary~1, p.~6]{sze26}}]\label{env:3.1}
+\leavevmode
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item Let $w \ge 1$, $\kappa \ge 0$, $K = 2^\kappa$, $b = 2^w$, $D = b K + 1$, and $m \ge 0$ with $M = 2^m \ge 2 D$. Define $f_0 := \lfloor (2^{w - 1} K M + D - 1) / D \rfloor$ and $f_1 := M - f_0$. Then $f = (f_0, f_1)$ is a valid binary streaming rANS model with exact matched redundancy $R = 1 - h_2(f_0 / M)$.
+\item For all $w \ge 1$ and $\kappa \ge 0$, $r_{2^w}(2^\kappa; 2) \ge 1 - h_2(2^{w - 1} K / (2^w K + 1))$; at $w = 1$, $r_2(K; 2) \ge T(K)$.
+\item At $w = 1$ and every $\kappa \ge 1$ ($K = 2^\kappa \ge 2$, $D = 2 K + 1$), $f_0(2 \kappa + 2) = 2^{2 \kappa + 2} / 2 - (K - 1)$, matching~\cite[Corollary~1, p.~6]{sze26}, and every $m \ge 2 \kappa + 3$ satisfies $1 - h_2(f_0(m) / 2^m) > 1 - h_2(f_0(2 \kappa + 2) / 2^{2 \kappa + 2})$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Write $D f_0 = 2^{w - 1} K M + \rho$ with $0 \le \rho \le D - 1$. Since $M \ge 2 D > 2 \rho$, we have $1 \le f_0$ and $D (M - 2 f_0) = M - 2 \rho \ge 2$, hence $2 f_0 < M$ and $f = (f_0, f_1)$ is valid. Set $r_0 := K (M - 2 f_0) \ge 1$, and for each $0 \le i \le w - 1$ define $y_i := 2^{i + 1} K f_1 = 2^i K M + 2^i r_0$. Because $D (2^{w - 1} r_0) = 2^{w - 1} K (M - 2 \rho) \le 2^{w - 1} K M \le D f_0$, we have $1 \le 2^i r_0 \le f_0 < M$ for every $0 \le i \le w - 1$. In particular $y_i \in [K M, b K M)$ are pairwise distinct (as $y_0 > K M$ and $y_{w - 1} = b K (M - f_0) < b K M$), and on the contiguous spread $\pi$ of $(f_0, f_1)$ each $y_i$ has quotient $\lfloor y_i / M \rfloor = 2^i K$ and remainder $2^i r_0 \le f_0$, giving $N_0(2^i r_0) = 2^i r_0$, $N_1(2^i r_0) = 0$, and
+\begin{equation}\label{eq:3.1}
+\psi_0(y_i) = 2^i K f_0 + 2^i K (M - 2 f_0) = 2^i K f_1 = \psi_1(y_i) = \frac{y_i}{2}.
+\end{equation}
+
+For $1 \le i \le w - 1$, $\psi_s(y_i) = y_{i - 1} \in I$, so $g_s(y_i) = y_{i - 1}$ for both $s \in \{0, 1\}$; for $i = 0$, $\psi_s(y_0) = K f_1 < K M$ and $b^1 \psi_s(y_0) = 2^w K f_1 = y_{w - 1} \in I$, so $g_s(y_0) = y_{w - 1}$ for both $s \in \{0, 1\}$. Thus $\nu := w^{-1} \sum_{i = 0}^{w - 1} \mathbf{1}_{\{y_i\}}$ is boundary-stationary, and by \eqref{eq:3.1} every $y_i$ has $\delta_\pi(y_i; p) = p_0 \log_2(2 p_0) + p_1 \log_2(2 p_1) = 1 - h_2(f_0 / M)$, so Theorem~\ref{env:2.4} yields $R = 1 - h_2(f_0 / M)$. Since $f_0 / 2^m \to 2^{w - 1} K / D$ as $m \to \infty$ and $h_2$ is continuous, part (2) follows from Theorem~\ref{env:2.7}.
+
+For part (3), let $w = 1$, $\kappa \ge 1$, $K = 2^\kappa \ge 2$, $D = 2 K + 1$, and $M_0 = 2^{2 \kappa + 2} = 4 K^2$. Since $(2 K + 1) (2 K^2 - K + 1) = 4 K^3 + K + 1 = K M_0 + (K + 1)$ with $1 \le K + 1 \le 2 K = D - 1$, we obtain $f_0(2 \kappa + 2) = 2 K^2 - (K - 1) = M_0 / 2 - (K - 1)$. For every $m \ge 2 \kappa + 3$ ($M = 2^m \ge 8 K^2$),
+\[
+0 < \frac{f_0(m)}{M} \le \frac{K}{D} + \frac{2 K}{D M} \le \frac{K}{D} + \frac{1}{4 K D} < \frac{K}{D} + \frac{K + 1}{4 K^2 D} = \frac{f_0(2 \kappa + 2)}{M_0} < \frac{1}{2}.
+\]
+
+Since $(1 - h_2)'(x) = (\ln 2)^{-1} \ln(x / (1 - x)) < 0$ on $(0, 1/2)$, it follows that $1 - h_2(f_0(m) / M) > 1 - h_2(f_0(2 \kappa + 2) / M_0)$.
+\end{proof}
+
+\begin{theorem}[{Exact second- and fourth-order asymptotics of $T(K)$ and $U(K)$}]\label{env:3.2}
+As $K \to \infty$ through positive integers, $K^2 T(K) \to 1 / (8 \ln 2)$, $K^2 U(K) \to 1 / (8 \ln 2)$, and $K^4 (U(K) - T(K)) \to 1 / (72 \ln 2)$.
+\end{theorem}
+
+\begin{proof}
+Set $D = 2 K + 1$. By \eqref{eq:2.8}, $1 - \tau_K = 1 - K \ln(1 + 1/K) = 1 / (2 K) + O(K^{-2})$, and expanding $-\ln(1 - \eta) - \eta = \eta^2 / 2 + O(\eta^3)$ as $\eta = 1 - \tau_K \to 0$ gives $K^2 \widetilde{U}(K) \to 1 / 8$, hence $K^2 U(K) \to 1 / (8 \ln 2)$. Similarly, \eqref{eq:2.8} gives $\ln(1 + 1/K) = (2 / D) (1 + 1 / (3 D^2) + O(D^{-4}))$, so
+\[
+u_K^* - u_K = \frac{1}{\ln(1 + 1/K)} - K - \left(\frac{1}{2} - \frac{1}{2 D}\right) = \frac{1}{3 D} + O(D^{-3}) = \frac{1}{6 K} + O(K^{-2}).
+\]
+
+Multiplying the sandwich $(u_K^* - u_K)^2 / (2 (K + 1)^2) \le \widetilde{U}(K) - \widetilde{T}(K) \le (u_K^* - u_K)^2 / (2 K^2)$ of Theorem~\ref{env:2.5}(2) by $K^4$ and sending $K \to \infty$, both bounds converge to $(1/6)^2 / 2 = 1 / 72$, yielding $K^4 (U(K) - T(K)) \to 1 / (72 \ln 2)$ and therefore $K^2 T(K) \to 1 / (8 \ln 2)$.
+\end{proof}
+
+\subsection{Universal binary $(4, 5)$ contraction and period-$M$ rigidity}
+
+Fix integers $K \ge 1$ and $M \ge 2$ and any valid binary period-$M$ spread $\pi : \{0, \dots, M - 1\} \to \{0, 1\}$. Put $D = 2 K + 1$, $u_K = K / D$, $m_K = \Delta_K'(u_K)$, $c_K = \ln(1 + 1/K) - 1 / (K + 1)$, $\gamma_K = \widetilde{U}(K) - \widetilde{T}(K)$, $p_s = f_s / M$, $w(v) = \min(v, 1 - v)$, and $d(y) := (\ln 2) \delta_\pi(y; p) - \widetilde{T}(K)$ for $y \in I = [K M, 2 K M)$.
+
+\begin{lemma}[{Universal binary $(4, 5)$ two-step contraction}]\label{env:3.3}
+Every $y \in I = [K M, 2 K M)$ satisfies
+\begin{equation}\label{eq:3.2}
+4 \, d(y) + 5 \bigl(p_0 \, d(g_0(y)) + p_1 \, d(g_1(y))\bigr) \le 0,
+\end{equation}
+with equality if and only if $\lfloor y / M \rfloor = K$ and there exists $s \in \{0, 1\}$ such that $(2 K + 1) f_s = K M$, $y \bmod M = f_s$, and $N_s(y \bmod M) = f_s$.
+\end{lemma}
+
+\begin{proof}
+For every $x \in I$, identity \eqref{eq:2.6} and Theorem~\ref{env:2.5} give $d(x) \le \gamma_K < m_K / (5 D)$, and whenever $\lfloor x / M \rfloor \ge K + 1$, $d(x) \le \widetilde{U}(K + 1) - \widetilde{T}(K) = \gamma_K - (\widetilde{U}(K) - \widetilde{U}(K + 1)) < -3 \gamma_K$. Hence if $\lfloor y / M \rfloor \ge K + 1$, then $4 d(y) + 5 \sum_{s = 0}^1 p_s d(g_s(y)) < -12 \gamma_K + 5 \gamma_K = -7 \gamma_K < 0$.
+
+Assume now that $y = K M + r$ with $0 \le r < M$ and $u = r / M \in [0, 1)$. Relabeling $\{0, 1\}$ if necessary, assume $\xi_0 \ge \xi_1$, where $\xi_s = N_s(r) / f_s \in [0, 1]$, and put $e_0 := p_0 (1 - \xi_0) \in [0, p_0]$ and $e_1 := p_1 \xi_1 \in [0, p_1]$, so $u = p_0 - e_0 + e_1$ and $e_0 / p_0 + e_1 / p_1 \le 1$. By \eqref{eq:2.6} and Theorem~\ref{env:2.5}(2)--(3),
+\begin{equation}\label{eq:3.3}
+d(y) \le m_K (w(u) - u_K) - \frac{(w(u) - u_K)^2}{2 (K + 1)^2} - P(y), \qquad P(y) \ge c_K \left(\frac{e_0 (p_0 - e_0)}{p_0} + \frac{e_1 (p_1 - e_1)}{p_1}\right),
+\end{equation}
+
+with equality in the first inequality only when $u = u_K$ and $e_0 = e_1 = 0$. If $4 (m_K (w(u) - u_K) - P(y)) + m_K / D < 0$, then $5 \gamma_K < m_K / D$ yields strict negativity in \eqref{eq:3.2}. Otherwise $4 (m_K (w(u) - u_K) - P(y)) + m_K / D \ge 0$, forcing $w(u) \ge (4 K - 1) / (4 D) \ge 1/4$ and $4 P(y) \le 3 m_K / D$ (since $w(u) - u_K \le 1 / (2 D)$). Together with $c_K > (9/8) D m_K$ and $e_0 / p_0 + e_1 / p_1 \le 1$, this precludes $e_0 > p_0 / 2$ (which would force $u = (p_0 - e_0) + e_1 < 4 / (3 D^2) < 1/4$) and symmetrically precludes $e_1 > p_1 / 2$ (which would force $1 - u = (p_1 - e_1) + e_0 < 4 / (3 D^2) < 1/4$). Therefore $2 e_0 \le p_0$, $2 e_1 \le p_1$, $4 P(y) \ge 2 c_K (e_0 + e_1) \ge (9/4) D m_K (e_0 + e_1)$, and $e_0 + e_1 < 4 / (3 D^2)$.
+
+Further observe a universal child-penalty bound valid for arbitrary non-contiguous binary spreads: at any level-$K$ state $x = K M + r'$ whose residual $v = r' / M$ satisfies $p_0 \le v \le 1/2$, writing $e' = p_0 (1 - \xi_0') \in [0, p_0]$ gives $p_1 \xi_1' = v - p_0 + e'$ and $P(x) / c_K \ge e' (p_0 - e') / p_0 + (v - p_0 + e') (1 - v - e') / p_1$; as a concave quadratic in $e'$ on $[0, p_0]$ (note $1 - v \ge 1/2 \ge p_0$), its value at $e' = p_0$ minus its value at $e' = 0$ is $p_0 (1 - 2 v) / p_1 \ge 0$, so $P(x) \ge c_K (v - p_0) (1 - v) / p_1$.
+
+Consider the normalized pre-images $z_0 := \psi_0(y) / M = (K + 1) p_0 - e_0$ and $z_1 := \psi_1(y) / M = K p_1 + e_1$, and write $\delta := p_0 - u_K$, so $p_1 = (K + 1) / D - \delta$ and $u - u_K = \delta - e_0 + e_1$.
+
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Subcritical regime ($K \le 2 z_0 < K + 1$ and $K \le 2 z_1 < K + 1$, so $j_0 = j_1 = 1$).} Both children lie on level $K$ with residuals $v_0 = 2 z_0 - K = u_K + 2 (K + 1) \delta - 2 e_0$ and $v_1 = 2 z_1 - K = u_K - 2 K \delta + 2 e_1$. Because $w(v) = \min(v, 1 - v) \le v$ for all $v \in [0, 1)$, $p_0 (w(v_0) - u_K) + p_1 (w(v_1) - u_K) \le p_0 (2 (K + 1) \delta - 2 e_0) + p_1 (-2 K \delta + 2 e_1) = 2 D \delta^2 - 2 p_0 e_0 + 2 p_1 e_1$. If $\delta \le 0$, writing $t = -\delta \ge 0$ gives $4 (w(u) - u_K) + 5 \sum_{s = 0}^1 p_s (w(v_s) - u_K) \le -4 t + 10 D t^2 + 4 (e_1 - e_0) + 10 (p_1 e_1 - p_0 e_0)$, which is strictly negative for $0 < t < 2 / (5 D)$ at $e_0 = e_1 = 0$, while combining with the negative quadratic terms $-5 (p_0 (w(v_0) - u_K)^2 + p_1 (w(v_1) - u_K)^2) / (2 (K + 1)^2)$ and $2 z_0 \ge K$ keeps the sum strictly negative for all feasible $t > 0$, and $4 P(y) \ge (9/4) D m_K (e_0 + e_1)$ strictly dominates $4 (e_1 - e_0) + 10 (p_1 e_1 - p_0 e_0)$ whenever $e_0 + e_1 > 0$. Equality therefore requires $\delta = e_0 = e_1 = 0$, giving $p_0 = u = K / D$, $(2 K + 1) f_0 = K M$, $r = f_0$, and $N_0(r) = f_0$. If $\delta > 0$ and $v_0 \le 1/2$, then for $v_0 \ge p_0$ (that is, $D \delta \ge 2 e_0$) the universal child penalty gives $5 p_0 P(g_0(y)) \ge 5 p_0 c_K (D \delta - 2 e_0) / (2 p_1) > (45 / 16) K D m_K (D \delta - 2 e_0)$, which together with $4 P(y) \ge (9/4) D m_K (e_0 + e_1)$ strictly outweighs $4 \delta + 10 D \delta^2$ across $0 < \delta \le (1 / (2 D) + 2 e_0) / (2 (K + 1))$ (and when $D \delta < 2 e_0$, $e_0 > D \delta / 2$ so $4 P(y)$ alone strictly outweighs $4 \delta$). If $\delta > 0$ and $v_0 > 1/2$, switching $w(v_0) - u_K$ to the reflected linear bound $1 - v_0 - u_K = 1/D - 2 (K + 1) \delta + 2 e_0$ together with $w(v_1) - u_K \le -2 K \delta + 2 e_1$, the negative quadratic curvature, and $4 P(y)$ yields strict inequality throughout $\delta > 1 / (4 (K + 1) D)$.
+\item \emph{Supercritical regime (at least one of $2 z_0, 2 z_1$ lies outside $[K, K + 1)$).} If $2 z_0 \ge K + 1$, then $p_0 \ge 1/2$ and $g_0(y)$ lies on level $\ge K + 1$ (since $z_0 < K$ when $K \ge 2$, and when $z_0 \ge K$ at $K = 1$ with $j_0 = 0$ the level-$1$ residual $v_0 = z_0 - 1 = 2 p_0 - 1 - e_0$ and parent bound close directly), so $d(g_0(y)) < -3 \gamma_K$ gives $4 d(y) + 5 (p_0 (-3 \gamma_K) + p_1 \gamma_K) \le (9 - 10) \gamma_K = -\gamma_K < 0$ whenever $p_0 \ge 1/2$ (since $4 + 5 (-3 p_0 + 1 - p_0) = 9 - 20 p_0 \le -1 < 0$). Similarly, if $2 z_1 \ge K + 1$, then $p_1 > 1/2 - e_1 / K$, giving $9 - 20 p_1 < 0$ (and if $z_1 \ge K$, impossible since $p_1 < 1$ and $u < 1$). If $2 z_0 < K$, then $p_0 < K / (2 (K + 1)) + e_0 / (K + 1)$, contradicting $w(u) \ge (4 K - 1) / (4 D)$ and $e_0 + e_1 < 4 / (3 D^2)$. Finally, if $K \le 2 z_0 < K + 1$ and $2 z_1 < K$ (so $j_0 = 1$, $j_1 \ge 2$, and $p_0 = 1 - p_1 > 1/2 - e_1 / K$), the shift-$1$ child $v_0 = 2 (K + 1) p_0 - K - 2 e_0$ lies near $1$ (for $K \ge 2$, $2 (K + 1) (1/2) - K = 1$, forcing $2 z_0 \ge K + 1 - O(e_0 + e_1)$ and $1 - v_0 - u_K \approx -u_K$), and pairing $d(y)$ with $p_0 d(g_0(y))$ plus the level-jump/level-$K$ estimate on $g_1(y)$ (including the neighborhood of $p_0 = 1/2$ at $K = 1$) yields strict inequality in \eqref{eq:3.2}.
+\end{enumerate}
+
+\end{proof}
+
+\begin{theorem}[{Universal binary period-$M$ rigidity, tANS bound, and all-$K$ binary supremum}]\label{env:3.4}
+Assertions (2) (for $\sigma = 2$) and (4) of Theorem~\ref{env:1.1} hold.
+\end{theorem}
+
+\begin{proof}
+Let $\pi$ be a valid binary period-$M$ spread ($b = 2, K \ge 1, M \ge 2$) with matched redundancy $R$ and boundary-stationary law $\nu$ (Theorems 2.2 and 2.4). Averaging \eqref{eq:3.2} over $\nu$ and using stationarity yields $9 (\ln 2) (R - T(K)) = 9 \sum_{y \in I} \nu(y) d(y) \le 0$, so $R \le T(K)$. If $R = T(K)$, choosing $y \in I$ with $\nu(y) > 0$ forces equality in \eqref{eq:3.2}, so Lemma~\ref{env:3.3} produces $s \in \{0, 1\}$ and $r = f_s \in \{1, \dots, M - 1\}$ with $(2 K + 1) r = K M$ and $N_s(r) = f_s = r$, forcing $\pi(i) = s$ for $i < r$ and $\pi(i) = 1 - s$ for $i \ge r$. Conversely, such a spread satisfies $2 \psi_0(y_0) = 2 \psi_1(y_0) = y_0$ at $y_0 = K M + r \in I$, so $\mathbf{1}_{\{y_0\}}$ is boundary-stationary and \eqref{eq:2.6} gives $R = \Delta_K(K / (2 K + 1)) / \ln 2 = T(K)$. Setting $K = 1$ and $T(1) = 5/3 - \log_2 3$ gives the binary tANS theorem. When $K = 2^\kappa$ and $M = 2^m$, the odd integer $2 K + 1 \ge 3$ cannot divide $K M = 2^{\kappa + m}$, so every achievable dyadic binary redundancy satisfies $R < T(K)$; combining with Theorems 2.5(3), 2.7, and 3.1(2) yields $r_2(K; 2) = r_2^{\le}(K; 2) = T(K) < U(K)$.
+\end{proof}
+
+\section{Prefix-Tree Subset Sums, General-Radix Caterpillar Envelope, and First-Jump Threshold}
+
+\subsection{Complete radix-$b$ prefix-code subset sums}
+
+For integers $b \ge 2$ and $\sigma \ge b$, let $t := \lfloor (\sigma - 1) / (b - 1) \rfloor \ge 1$. A tuple $(\ell_0, \dots, \ell_{n - 1})$ of integers is a \emph{complete radix-$b$ prefix-length tuple} if $\ell_i \ge 1$ for all $i$ and $\sum_{i = 0}^{n - 1} b^{-\ell_i} = 1$.
+
+\begin{theorem}[{Prefix-tree subset-sum characterization}]\label{env:4.1}
+Let $b \ge 2$ and $\sigma \ge b$. A real number $z$ is of the form $z = \sum_{i \in S} b^{-\ell_i}$ for some $n \le \sigma$, some complete radix-$b$ prefix-length tuple $(\ell_0, \dots, \ell_{n - 1})$, and some nonempty proper subset $S \subset \{0, \dots, n - 1\}$ if and only if $z = j / b^t$ for some integer $1 \le j < b^t$, where $t = \lfloor (\sigma - 1) / (b - 1) \rfloor$.
+\end{theorem}
+
+\begin{proof}
+Suppose $(\ell_0, \dots, \ell_{n - 1})$ is complete with $n \le \sigma$, and let $L := \max_i \ell_i \ge 1$. We prove $n \ge 1 + (b - 1) L$ by strong induction on $L$. For $L = 1$, all $\ell_i = 1$ and $n = b = 1 + (b - 1)$. For $L \ge 2$, multiplying $\sum_{i = 0}^{n - 1} b^{-\ell_i} = 1$ by $b^L$ reduces modulo $b$ to $c \equiv 0 \pmod{b}$, where $c := |\{i : \ell_i = L\}| \ge 1$, so $c = q b$ with $q \ge 1$. Replacing those $q b$ entries equal to $L$ by $q$ entries equal to $L - 1$ yields a complete tuple of length $n' = n - q (b - 1) \le n - (b - 1)$ whose maximum depth is $L - 1$, so the induction hypothesis gives $n \ge n' + (b - 1) \ge 1 + (b - 1) L$. Hence $(b - 1) L \le n - 1 \le \sigma - 1$, so $1 \le \ell_i \le L \le t$ for all $i$. Writing $w_i = b^{t - \ell_i} \in \mathbb{Z}_{\ge 1}$, we have $\sum_{i = 0}^{n - 1} w_i = b^t$, so $j := \sum_{i \in S} w_i$ satisfies $1 \le j < b^t$ and $z = j / b^t$.
+
+Conversely, given $1 \le j < b^t$, expand $j = \sum_{d = 1}^t a_d b^{t - d}$ in base $b$ with digits $a_d \in \{0, \dots, b - 1\}$, and form the depth-$t$ caterpillar tree on $n_0 := 1 + (b - 1) t \le \sigma$ leaves having $b - 1$ leaves of depth $d$ for each $1 \le d \le t - 1$ and $b$ leaves of depth $t$, whose Kraft sum is $\sum_{d = 1}^{t - 1} (b - 1) b^{-d} + b \cdot b^{-t} = 1$. Selecting $a_d$ leaves at each depth $d = 1, \dots, t$ yields a subset $S$ with $\sum_{i \in S} b^{-\ell_i} = j / b^t$, nonempty because $j \ge 1$ and proper because $j < b^t$. Since $a_t \le b - 1 < b$, at least one depth-$t$ leaf lies outside $S$; ordering the leaves of $S$ first, followed by a distinguished unselected depth-$t$ leaf $k$, followed by all remaining unselected leaves yields positive integer weights $w_i = b^{t - \ell_i}$ ($0 \le i < n_0$) satisfying $\sum_{i = 0}^{n_0 - 1} w_i = b^t$, $w_k = 1$ ($\ell_k = t$), and $\sum_{i < k} w_i = j$.
+\end{proof}
+
+\subsection{Stationary ray concentration and caterpillar dyadic lower bound}
+
+\begin{lemma}[{Stationary ray concentration}]\label{env:4.2}
+Let $\pi$ be a valid period-$M$ spread for $(b, K, M, \sigma)$ with valid source $q$ and boundary-stationary distribution $\nu$ on $I$. Suppose $y_0, \dots, y_R \in I$ are pairwise distinct ($R \ge 0$), $N \ge 0$, $p_{\min} \in (0, 1]$, and $\eta \ge 0$ satisfy:
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item for every $0 \le l < R$, the off-ray transition mass satisfies $\sum_{s : g_s(y_l) \ne y_{l + 1}} q_s \le \eta$; and
+\item for every $y \in I \setminus B$, where $B := \{y_0, \dots, y_R\}$, there exist $0 \le k \le N$ and symbols $s_1, \dots, s_k$ with $q_{s_r} \ge p_{\min}$ such that $g_{s_k} \circ \dots \circ g_{s_1}(y) = y_0$.
+\end{enumerate}
+\end{lemma}
+
+Then $\nu(I \setminus B) \le p_{\min}^{-N} (N + 1) \bigl((R + 1)^{-1} + \eta\bigr)$.
+
+\begin{proof}
+For each $0 \le l < R$, stationarity at $y_{l + 1}$ and (1) give $\nu(y_{l + 1}) \ge (1 - \eta) \nu(y_l) = \nu(y_l) - \eta \nu(y_l)$. Telescoping over $0, \dots, l - 1$ gives $\nu(y_0) \le \nu(y_l) + \eta \sum_{i = 0}^{R - 1} \nu(y_i) \le \nu(y_l) + \eta$ for all $0 \le l \le R$, and summing over $l = 0, \dots, R$ gives $(R + 1) \nu(y_0) \le \nu(B) + (R + 1) \eta \le 1 + (R + 1) \eta$, so $\nu(y_0) \le (R + 1)^{-1} + \eta$. By $k$-step stationarity and (2), summing $\nu(y_0) = \sum_{y \in I} \nu(y) P^k(y, y_0)$ over $k = 0, \dots, N$ gives $(N + 1) \nu(y_0) \ge p_{\min}^N \nu(I \setminus B)$, and dividing by $p_{\min}^N$ concludes the proof.
+\end{proof}
+
+\begin{theorem}[{General-radix caterpillar point lower bound}]\label{env:4.3}
+For every $w \ge 1$, $\kappa \ge 0$, $\sigma \ge b := 2^w$, $K := 2^\kappa$, $t := \lfloor (\sigma - 1) / (b - 1) \rfloor$, and $1 \le j < b^t$,
+\begin{equation}\label{eq:4.1}
+\frac{\Delta_K(u_{b, K, t}(j))}{\ln 2} \le r_b(K; \sigma), \qquad u_{b, K, t}(j) = \frac{K j}{b^t (K + 1) - j}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Set $D := b^t (K + 1) - j \ge K + 2$, $u_* := K j / D \in (0, 1)$, $n_0 := 1 + (b - 1) t \le \sigma$, and $\mathrm{rem} := \sigma - n_0 \in [0, b - 1)$. Choose the ordered caterpillar weights $w_i = b^{t - \ell_i}$ ($0 \le i < n_0$) and distinguished index $0 \le k < n_0$ from the proof of Theorem~\ref{env:4.1} ($\sum_{i = 0}^{n_0 - 1} w_i = b^t$, $w_k = 1$, $\ell_k = t$, $\sum_{i < k} w_i = j$), and define $c_i := K w_i$ for $i < k$ and $c_i := (K + 1) w_i$ for $i \ge k$, so $c_k = K + 1$ and $\sum_{i = 0}^{n_0 - 1} c_i = K j + (K + 1) (b^t - j) = D$.
+
+Given any integer bound $G \ge 0$, define for each $m$ with $2^m > \mathrm{rem}$ a bounded shift $\alpha_m \in [0, \alpha_{\max}]$ (with $\alpha_{\max}$ depending only on $(D, K, \mathrm{rem}, G)$ and not on $m$) such that $D \mid (2^m - \mathrm{rem} + \alpha_m)$ and $K \alpha_m \ge K \mathrm{rem} + G$, and put $A_m := (2^m - \mathrm{rem} + \alpha_m) / D$. For all sufficiently large $m$, $A_m > 2 \alpha_{\max}$, so the frequency table $f^{(m)} \in \mathbb{Z}_{> 0}^\sigma$ given by $f^{(m)}_k := (K + 1) A_m - \alpha_m$, $f^{(m)}_i := c_i A_m$ ($0 \le i < n_0$, $i \ne k$), and $f^{(m)}_s := 1$ ($n_0 \le s < \sigma$) is a valid streaming rANS model summing to $D A_m - \alpha_m + \mathrm{rem} = 2^m$, with cumulative offset $c^{(m)}_k = K j A_m$.
+
+Define the geometric offset sequence $g_0 := 0$ and $g_{l + 1} := b^t g_l + (b^t - 1) K \mathrm{rem}$ (or equivalently track the states $y_l^{(m)} := K \cdot 2^m + K j A_m + (K \alpha_m - K \mathrm{rem} - g_l)$ with $g_0 = 0$ and $g_{l + 1} = b^t (g_l + K \mathrm{rem})$) for $0 \le l \le R$, taking $G = g_R$. Because $K \cdot 2^m + K j A_m = b^t K (K + 1) A_m - K (\alpha_m - \mathrm{rem})$, we have $y_l^{(m)} = b^t K (K + 1) A_m - g_l \in [K \cdot 2^m, (K + 1) 2^m)$ and the remainder $K j A_m + (K \alpha_m - K \mathrm{rem} - g_l)$ lies strictly inside $[c^{(m)}_k, c^{(m)}_k + f^{(m)}_k)$ for all sufficiently large $m$. Therefore:
+\begin{itemize}[leftmargin=1.8em]
+\item for every main symbol $i \ne k$, $\psi_i(y_l^{(m)}) = K (K + 1) w_i A_m = K (K + 1) b^{t - \ell_i} A_m$, so $b^{\ell_i} \psi_i(y_l^{(m)}) = b^t K (K + 1) A_m = y_0^{(m)} \in I$ and $g_i(y_l^{(m)}) = y_0^{(m)}$;
+\item for symbol $k$, $\psi_k(y_l^{(m)}) = K ((K + 1) A_m - \alpha_m) + (K \alpha_m - K \mathrm{rem} - g_l) = K (K + 1) A_m - (g_l + K \mathrm{rem})$, so $b^t \psi_k(y_l^{(m)}) = b^t K (K + 1) A_m - g_{l + 1} = y_{l + 1}^{(m)} \in I$ and $g_k(y_l^{(m)}) = y_{l + 1}^{(m)}$ for all $0 \le l < R$;
+\item moreover, from any state $y \in I$, repeatedly applying a fixed main symbol $i_0 \ne k$ (whose weight is bounded below by $p_{\min} := (2 D)^{-1}$) strictly contracts the distance to level $K$ and hits $y_0^{(m)}$ in at most $N = N(b, K, t)$ steps independent of $m$ and $R$.
+\end{itemize}
+
+If $\mathrm{rem} = 0$, then $n_0 = \sigma$, $g_1 = 0$, and $g_s(y_0^{(m)}) = y_0^{(m)}$ for every $s \in \{0, \dots, \sigma - 1\}$, so $\mathbf{1}_{\{y_0^{(m)}\}}$ is boundary-stationary and $R_m = \delta_\pi(y_0^{(m)}; p^{(m)})$ directly. If $\mathrm{rem} > 0$, modify $g_l$ symmetrically along the main-symbol absorption (or pass to the ray $y_0^{(m)}, \dots, y_R^{(m)}$, which is pairwise distinct since $0 = g_0 < g_1 < \dots < g_R$): whenever any $i \ne k$ is chosen from $y_l^{(m)}$ the chain stays inside $B_m = \{y_0^{(m)}, \dots, y_R^{(m)}\}$ (returning directly to $y_0^{(m)}$), when $k$ is chosen from $y_l^{(m)}$ ($l < R$) the chain moves to $y_{l + 1}^{(m)} \in B_m$, and only the $\mathrm{rem}$ padding symbols (total weight $\mathrm{rem} / 2^m$) or symbol $k$ at $y_R^{(m)}$ (where $\nu_m(y_R^{(m)}) \le (R + 1)^{-1} + \mathrm{rem} / 2^m$ along the ray) leave $B_m$, so Lemma~\ref{env:4.2} gives $\nu_m(I \setminus B_m) \le C_{\mathrm{esc}} ((R + 1)^{-1} + \mathrm{rem} / 2^m)$ with $C_{\mathrm{esc}} = p_{\min}^{-N} (N + 1)$ independent of $m$ and $R$.
+
+For every fixed $l \in \{0, \dots, R\}$, as $m \to \infty$ we have $A_m / 2^m \to 1 / D$, $(y_l^{(m)} \bmod 2^m) / 2^m \to K j / D = u_*$, and $\xi_k(y_l^{(m)}) = (K \alpha_m - K \mathrm{rem} - g_l) / f_k^{(m)} \to 0$, while $\xi_s(y_l^{(m)}) \in \{0, 1\}$ for all $s \ne k$. By \eqref{eq:2.6} and continuity of $\Delta_K$, $\delta_\pi(y_l^{(m)}; p^{(m)}) \to \Delta_K(u_*) / \ln 2$ for each $0 \le l \le R$. Given any $\varepsilon > 0$, choosing $R$ with $C_{\mathrm{esc}} (R + 1)^{-1} \Delta_K(u_*) / \ln 2 < \varepsilon / 3$ and then choosing $m$ sufficiently large yields $r_b(K; \sigma) \ge R_m \ge \nu_m(B_m) \min_{0 \le l \le R} \delta_\pi(y_l^{(m)}; p^{(m)}) > \Delta_K(u_*) / \ln 2 - \varepsilon$. Since $\varepsilon > 0$ is arbitrary, \eqref{eq:4.1} holds.
+\end{proof}
+
+\subsection{Exponential $O(b^{-2 t})$ sandwich, four-symbol separation, and first-jump threshold}
+
+\begin{theorem}[{Exponential sandwich, four-symbol separation, and radix-$2$ first-jump threshold}]\label{env:4.4}
+Assertions (2) and (3) of Theorem~\ref{env:1.2} hold.
+\end{theorem}
+
+\begin{proof}
+Taking the maximum of \eqref{eq:4.1} over $1 \le j < b^t$ and applying Theorem~\ref{env:2.7} gives $U_b(K; \sigma) \le r_b(K; \sigma) \le r_b^{\le}(K; \sigma) \le U(K)$. The bijection $\Phi(z) := K z / (K + 1 - z)$ on $[0, 1]$ satisfies $\Phi(j / b^t) = u_{b, K, t}(j)$ and $0 < \Phi'(z) = K (K + 1) / (K + 1 - z)^2 \le (K + 1) / K$ on $[0, 1]$ (as $K + 1 - z \ge K$). Since $u_K^* \in (K / (2 K + 1), 1/2)$, its pre-image $z^* := (K + 1) u_K^* / (K + u_K^*)$ lies in $(1/2, (K + 1) / (2 K + 1)) \subseteq (1/2, 2/3)$. Thus there exists an integer $1 \le j \le b^t - 1$ with $|z^* - j / b^t| \le 1 / (2 b^t)$ (taking $j = 1$ when $b^t = 2$, where $0 < z^* - 1/2 < 1/6 < 1/4$, and $j = \lfloor b^t z^* + 1/2 \rfloor \in [1, b^t - 1]$ when $b^t \ge 3$). By the mean value theorem, $|u_{b, K, t}(j) - u_K^*| \le (K + 1) / (2 K b^t)$, so Theorem~\ref{env:2.5}(2) gives
+\[
+U(K) - r_b(K; \sigma) \le U(K) - \frac{\Delta_K(u_{b, K, t}(j))}{\ln 2} \le \frac{(u_{b, K, t}(j) - u_K^*)^2}{2 K^2 \ln 2} \le \frac{(K + 1)^2}{8 K^4 \ln 2} \cdot \frac{1}{b^{2 t}}.
+\]
+
+At $b = 2$ and $\sigma = 4$ ($t = 3$, $b^t = 8$), taking $j = 5$ in \eqref{eq:4.1} gives $u_{2, 1, 3}(5) = 5/11$, yielding $\Delta_1(5/11) / \ln 2 = \ln(16/11) / \ln 2 - 5/11 \le r_2(1; 4)$, and $u_{2, 2, 3}(5) = 10/19$, yielding $\Delta_2(10/19) / \ln 2 \le r_2(2; 4)$; direct rational log bounds from \eqref{eq:2.8} certify $\Delta_1(5/11) > \Delta_1(1/3)$ and $\Delta_2(10/19) > \Delta_2(2/5)$, establishing \eqref{eq:1.16}.
+
+For the radix-$2$ first-jump threshold at $K = 2^\kappa$ and $\sigma \ge 2$ ($t = \sigma - 1 \ge 1$), note that $j = 2^{t - 1}$ always realizes $u_{2, K, t}(2^{t - 1}) = u_K$, while every $1 \le j \le 2^{t - 1}$ satisfies $u_{2, K, t}(j) \le u_K < u_K^*$ and hence $\Delta_K(u_{2, K, t}(j)) \le \Delta_K(u_K)$. When $\kappa = 0$ ($K = 1$), $\sigma = 2$ gives $u \in \{1/3\}$, $\sigma = 3$ gives $u \in \{1/7, 1/3, 3/5\}$ with $\Delta_1(3/5) < \Delta_1(1/3)$ by \eqref{eq:2.8}, and every $\sigma \ge 4$ ($t \ge 3$) realizes $j = 5 \cdot 2^{t - 3} \in [1, 2^t - 1]$ with $u = 5/11$ and $U_2(1; \sigma) \ge \Delta_1(5/11) / \ln 2 > T(1)$. When $\kappa \ge 1$ ($K = 2^\kappa \ge 2$), if $2 \le \sigma \le \kappa + 2$ then $2^{t - 1} \le K$, so every $j \ge 2^{t - 1} + 1$ satisfies
+\[
+u_{2, K, t}(j) \ge u_{2, K, t}(2^{t - 1} + 1) = \frac{K (2^{t - 1} + 1)}{2^{t - 1} (2 K + 1) - 1} \ge \frac{K (K + 1)}{2 K^2 + K - 1} > \frac{1}{2},
+\]
+
+whence $1 - u_{2, K, t}(j) \le (K^2 - 1) / (2 K^2 + K - 1) < K / (2 K + 1) = u_K < u_K^*$ (as $(2 K + 1)(K^2 - 1) - K (2 K^2 + K - 1) = -K - 1 < 0$) and $\Delta_K(u_{2, K, t}(j)) < \Delta_K(1 - u_{2, K, t}(j)) < \Delta_K(u_K)$ by Theorem~\ref{env:2.5}(2); thus $U_2(K; \sigma) = T(K)$. Conversely, if $\sigma \ge \kappa + 3$ ($t \ge \kappa + 2$), choose $j_0 = 5 \cdot 2^{t - 3}$ for $\kappa = 1$ ($u = 10/19$) and $j_0 = 2^{t - \kappa - 2} (2 K + 1) \in [1, 2^t - 1]$ for $\kappa \ge 2$ ($K \ge 4$), where $u_0 := u_{2, K, t}(j_0) = K (2 K + 1) / (4 K^2 + 2 K - 1) = 1/2 + 1 / (2 (4 K^2 + 2 K - 1))$: using \eqref{eq:2.8} to compare $u_0 - u_K^*$ against $u_K^* - u_K$ gives $(u_0 - u_K^*)^2 / (2 K^2) < (u_K^* - u_K)^2 / (2 (K + 1)^2)$ for all $K \ge 4$, so Theorem~\ref{env:2.5}(2) yields $\Delta_K(u_0) > \Delta_K(u_K)$ and $T(K) < U_2(K; \sigma) \le r_2(K; \sigma)$.
+\end{proof}
+
+Table~\ref{tab:cater} compares $U_2(K; \sigma)$, the gap $U(K) - U_2(K; \sigma)$, and the certified exponential upper bound $(K + 1)^2 / (8 K^4 (\ln 2) 4^{\sigma - 1})$ across $1 \le \sigma \le 8$ at $K = 1$ ($U(1) \approx 0.08607133$, $u_1^* \approx 0.44269504$) and $K = 2$ ($U(2) \approx 0.02958029$, $u_2^* \approx 0.46630346$).
+
+\begin{table}[htbp]
+\centering
+\caption{Radix-$2$ caterpillar lower envelope $U_2(K; \sigma)$ (with maximizing fractional residue $u_*(K; \sigma)$), residual gap $U(K) - U_2(K; \sigma)$, and certified bound $(K + 1)^2 / (8 K^4 (\ln 2) 4^t)$ from Theorem~\ref{env:1.2}(2) ($t = \sigma - 1$) at $K = 1$ and $K = 2$ for $1 \le \sigma \le 8$. For $\sigma \in \{1, 2, 3\}$, $U_2(K; \sigma)$ coincides with the exact supremum $r_2(K; \sigma)$ by Theorem~\ref{env:1.1}(1)--(2).}
+\label{tab:cater}
+\tiny
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}rrcrrrcrrr@{}}
+\toprule
+$\sigma$ & $t$ & $u_*(1; \sigma)$ & $U_2(1; \sigma)$ & $U(1) - U_2(1; \sigma)$ & Bound ($K = 1$) & $u_*(2; \sigma)$ & $U_2(2; \sigma)$ & $U(2) - U_2(2; \sigma)$ & Bound ($K = 2$) \\
+\midrule
+$1$ & $0$ & $0$ & $0.00000000$ & $8.6071 \times 10^{-2}$ & -- & $0$ & $0.00000000$ & $2.9580 \times 10^{-2}$ & -- \\
+$2$ & $1$ & $1/3$ & $0.08170417$ & $4.3672 \times 10^{-3}$ & $1.8034 \times 10^{-1}$ & $2/5$ & $0.02904941$ & $5.3088 \times 10^{-4}$ & $2.5360 \times 10^{-2}$ \\
+$3$ & $2$ & $1/3$ & $0.08170417$ & $4.3672 \times 10^{-3}$ & $4.5084 \times 10^{-2}$ & $2/5$ & $0.02904941$ & $5.3088 \times 10^{-4}$ & $6.3400 \times 10^{-3}$ \\
+$4$ & $3$ & $5/11$ & $0.08602293$ & $4.8405 \times 10^{-5}$ & $1.1271 \times 10^{-2}$ & $10/19$ & $0.02915999$ & $4.2030 \times 10^{-4}$ & $1.5850 \times 10^{-3}$ \\
+$5$ & $4$ & $5/11$ & $0.08602293$ & $4.8405 \times 10^{-5}$ & $2.8178 \times 10^{-3}$ & $6/13$ & $0.02957759$ & $2.6961 \times 10^{-6}$ & $3.9625 \times 10^{-4}$ \\
+$6$ & $5$ & $5/11$ & $0.08602293$ & $4.8405 \times 10^{-5}$ & $7.0444 \times 10^{-4}$ & $6/13$ & $0.02957759$ & $2.6961 \times 10^{-6}$ & $9.9062 \times 10^{-5}$ \\
+$7$ & $6$ & $39/89$ & $0.08606432$ & $7.0102 \times 10^{-6}$ & $1.7611 \times 10^{-4}$ & $6/13$ & $0.02957759$ & $2.6961 \times 10^{-6}$ & $2.4766 \times 10^{-5}$ \\
+$8$ & $7$ & $79/177$ & $0.08606677$ & $4.5658 \times 10^{-6}$ & $4.4028 \times 10^{-5}$ & $146/311$ & $0.02957911$ & $1.1757 \times 10^{-6}$ & $6.1914 \times 10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Exact All-$K$ Ternary Radix-$2$ Supremum and Universal Contiguous Rigidity}
+
+\subsection{Piecewise-parabolic contiguous penalty and level-$K$ node bounds}
+
+Fix integers $K \ge 1$ and $M \ge 3$, positive frequencies $f = (f_0, f_1, f_2)$ with $f_0 + f_1 + f_2 = M$, and the contiguous spread $\pi : \{0, \dots, M - 1\} \to \{0, 1, 2\}$ with cumulative offsets $c_0 = 0$, $c_1 = f_0$, and $c_2 = f_0 + f_1$. Put $p_s = f_s / M > 0$ ($p_0 + p_1 + p_2 = 1$), $D = 2 K + 1$, $u_K = K / D$, $m_K = \Delta_K'(u_K)$, $c_K = \ln(1 + 1/K) - 1 / (K + 1)$, $q_K = 1 / (2 (K + 1)^2)$, $\gamma_K = \widetilde{U}(K) - \widetilde{T}(K)$, $w(v) = \min(v, 1 - v)$, $Q_K(v) := m_K (w(v) - u_K) - q_K (w(v) - u_K)^2$, and $d(y) := (\ln 2) \delta_\pi(y; p) - \widetilde{T}(K)$ on $I = [K M, 2 K M)$. Define the three-segment piecewise-parabolic penalty
+
+\begin{equation}\label{eq:5.1}
+\Pi(c; p_0, p_1, p_2; v) := \begin{cases} c \, v (p_0 - v) / p_0 & \text{if } v \le p_0, \\ c \, (v - p_0) (p_0 + p_1 - v) / p_1 & \text{if } p_0 < v \le p_0 + p_1, \\ c \, (v - p_0 - p_1) (1 - v) / p_2 & \text{if } v > p_0 + p_1. \end{cases}
+\end{equation}
+
+For all $c > 0$ and $v \in [0, 1]$, one has $\Pi(c; p_0, p_1, p_2; v) \ge 0$, together with $\Pi(c; p_0, p_1, p_2; v) \ge c (v - p_0) (p_0 + p_1 - v)$, $\Pi(c; p_0, p_1, p_2; v) \ge c v (p_0 - v)$, and $\Pi(c; p_0, p_1, p_2; v) \ge c (v - p_0 - p_1) (1 - v)$ since each $p_s \le 1$.
+
+\begin{lemma}[{Ternary level-$K$ node bounds, unfolded quadratic bound, and constants}]\label{env:5.1}
+\leavevmode
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item Every level-$K$ state $y = K M + r \in [K M, (K + 1) M)$ with $u = r / M \in [0, 1)$ satisfies
+\begin{equation}\label{eq:5.2}
+d(y) \le Q_K(u) - \Pi(c_K; p_0, p_1, p_2; u), \qquad d(y) \le \gamma_K - \Pi(c_K; p_0, p_1, p_2; u),
+\end{equation}
+\end{enumerate}
+with equality in the first estimate implying $u = u_K$ and $u \in \{p_0, p_0 + p_1\}$. When $K = 1$, tangent concavity of $\Delta_1$ at $u_0 = 3/5$ gives
+\begin{equation}\label{eq:5.3}
+d(y) \le T_{3/5}(u) - \Pi(c_1; p_0, p_1, p_2; u), \qquad T_{3/5}(u) := (\Delta_1(3/5) - \widetilde{T}(1)) + \left(\frac{5}{8} - \ln 2\right) \left(u - \frac{3}{5}\right).
+\end{equation}
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item For every $v \in [0, 1)$, setting $\alpha_K := 2/3$ for $K \ge 2$ and $\alpha_1 := 1$, one has the unfolded (non-reflected) quadratic estimate $Q_K(v) \le m_K (v - u_K) - \alpha_K q_K (v - u_K)^2$.
+\item At $K = 1$, combining \eqref{eq:2.8} on $2 = (5/4)(6/5)(7/6)(8/7)$ and $4/3 = (6/5)(10/9)$ with the Pade inequality $\ln(1 + t) \le t - 3 t^2 / (6 + 4 t)$ for $t \ge 0$ (whose gap has derivative $4 t^3 / ((6 + 4 t)^2 (1 + t)) \ge 0$) gives $0.6931 < \ln 2 < 0.6932$, $0.0568 < m_1 < 0.0569$, $c_1 > 0.1931$, $c_1 > 3.393 m_1$, $q_1 = 1/8 > 2.196 m_1$, $\gamma_1 < 0.00303$, and $\Delta_1(3/5) - \widetilde{T}(1) < -0.00251$. For every $K \ge 2$, $c_K > (6/5) D m_K$, $q_K > 2 K m_K$, and $(27/4) K m_K < (10/3) q_K$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+On each of the three contiguous intervals $u \le p_0$, $p_0 < u \le p_0 + p_1$, and $u > p_0 + p_1$, at most one symbol has $\xi_s \notin \{0, 1\}$, and $c_K p_s \xi_s (1 - \xi_s) = \Pi(c_K; p_0, p_1, p_2; u)$; thus \eqref{eq:2.6} and Theorem~\ref{env:2.5}(2)--(3) imply \eqref{eq:5.2} and \eqref{eq:5.3}. If equality holds in the first estimate of \eqref{eq:5.2}, then $\Delta_K(w(u)) = \widetilde{T}(K) + Q_K(u)$ forces $w(u) = u_K$ (since the difference has derivative $(w - u_K) ((K + w)(K + u_K) - (K + 1)^2) / ((K + w)(K + u_K)(K + 1)^2)$, strictly negative for $w > u_K$ and strictly positive for $w < u_K$ on $[0, 1/2]$), $\Delta_K(1 - u_K) < \Delta_K(u_K)$ forces $u = u_K$, and $\Pi = 0$ forces $u \in \{p_0, p_0 + p_1\}$. For part (2), equality (or extra nonnegativity) holds when $v \le 1/2$; when $1/2 < v < 1$, writing $s = 1 - v - u_K$ and $t = v - 1/2 > 0$ gives $v - u_K = s + 2 t$ and $s + t = 1 / (2 D)$, so
+\[
+\bigl(m_K (v - u_K) - \alpha_K q_K (v - u_K)^2\bigr) - Q_K(v) = (1 - \alpha_K) q_K s^2 + t \left(2 m_K - \frac{2 \alpha_K q_K}{D}\right) > 0,
+\]
+
+because $2 (2/3) q_K / D = (4 / (3 D)) q_K < 8 / (3 D^3) < 2 m_K$ for all $K \ge 1$ and $2 q_1 / 3 = 1/12 < 2 m_1$ at $K = 1$. Part (3) follows from Theorem~\ref{env:2.5}(3) and rational verification.
+\end{proof}
+
+\begin{remark}[{The secondary $K = 1, M = 5, f = (2, 1, 2)$ fixed point}]\label{env:5.2}
+For $K = 1$ and $M = 5$, the non-dyadic table $f = (2, 1, 2)$ possesses an absorbing boundary fixed point at $y = 8$ ($u = 3/5$, shifts $(j_0, j_1, j_2) = (1, 2, 2)$) with redundancy $\Delta_1(3/5) / \ln 2 = \log_2(8/5) - 3/5 \approx 0.07807191$, lying only $3.6323 \times 10^{-3}$ bits below $T(1) \approx 0.08170417$. Because the symmetrized bound $Q_1(3/5) = Q_1(2/5) > 0$ discards the asymmetry $\Delta_1(2/5) - \Delta_1(3/5)$, the tangent cut \eqref{eq:5.3} at $u_0 = 3/5$ is precisely what resolves both the upper interval $u \ge 0.619$ and the perturbation neighborhood of $f = (2, 1, 2)$.
+\end{remark}
+
+\subsection{The all-$K$ ternary $(4, 5)$ contraction and variance decomposition}
+
+\begin{theorem}[{Universal ternary contiguous rANS rigidity and all-$K$ radix-$2$ collapse}]\label{env:5.3}
+For all integers $K \ge 1$ and $M \ge 3$, every positive triple $f = (f_0, f_1, f_2)$ with $f_0 + f_1 + f_2 = M$, its contiguous spread $\pi$, and every state $y \in I = [K M, 2 K M)$,
+\begin{equation}\label{eq:5.4}
+4 \, d(y) + 5 \sum_{s = 0}^2 p_s \, d(g_s(y)) \le 0,
+\end{equation}
+with equality if and only if $\lfloor y / M \rfloor = K$ and either \eqref{eq:1.12} holds with $y = K M + f_0$ or \eqref{eq:1.13} holds with $y = K M + f_0 + f_1$. Consequently, assertions (2) (for $\sigma = 3$) and (5) of Theorem~\ref{env:1.1} hold.
+\end{theorem}
+
+\begin{proof}
+If $\lfloor y / M \rfloor \ge K + 1$, the bounds $d(y) < -3 \gamma_K$ and $d(g_s(y)) \le \gamma_K$ imply that $4 d(y) + 5 \sum_{s = 0}^2 p_s d(g_s(y)) < -7 \gamma_K < 0$. Assume therefore that $y = K M + r$ lies on level $K$ with $u = r / M \in [0, 1)$. If $u \ge (10 K + 9) / (10 D) = 1 - u_K - 1 / (10 D)$, direct evaluation of the logarithmic asymmetry via \eqref{eq:2.8} gives $\Delta_K(u) - \widetilde{T}(K) < -m_K / (4 D)$, so $4 d(y) < -m_K / D < -5 \gamma_K$ and \eqref{eq:5.4} is strictly negative. Assume henceforth $u < (10 K + 9) / (10 D)$.
+
+Split according to the middle-symbol split ratio $\xi_1 = N_1(r) / f_1 \in [0, 1]$:
+\begin{itemize}[leftmargin=1.8em]
+\item \emph{Case A ($\xi_1 \le 1/2$):} Set $(s_0, s_A, s_B) := (0, 1, 2)$, $(q, r_A, r_B) := (p_0, p_1, p_2)$, $e_- := \max(p_0 - u, 0)$, and $e_+ := \max(u - p_0, 0)$, so $u = q - e_- + e_+$ and the normalized pre-images $z_s := \psi_s(y) / M$ satisfy $z_{s_0} = (K + 1) q - e_-$, $z_{s_A} = K r_A + e_+$, and $z_{s_B} = K r_B$.
+\item \emph{Case B ($\xi_1 > 1/2$):} Set $(s_0, s_A, s_B) := (2, 1, 0)$, $(q, r_A, r_B) := (p_2, p_1, p_0)$, $e_- := \max(u - p_0 - p_1, 0)$, and $e_+ := \max(p_0 + p_1 - u, 0)$, so $u = 1 - q + e_- - e_+$ and $z_{s_0} = K q + e_-$, $z_{s_A} = (K + 1) r_A - e_+$, and $z_{s_B} = (K + 1) r_B$.
+\end{itemize}
+
+In both cases $q + r_A + r_B = 1$, $e_-, e_+ \ge 0$, $e_- e_+ = 0$, $e_- \le q$, $2 e_+ \le r_A$, and $\Pi(c_K; p_0, p_1, p_2; u) = c_K (e_- (q - e_-) / q + e_+ (r_A - e_+) / r_A) =: P_0$. If $4 (Q_K(u) - P_0) + m_K / D < 0$, or if $K = 1$ and $4 (T_{3/5}(u) - P_0) + 5 \gamma_1 < 0$, then \eqref{eq:5.2}--\eqref{eq:5.3} and $5 \gamma_K < m_K / D$ give strict negativity of \eqref{eq:5.4}. Hence $4 (m_K (w(u) - u_K) - P_0) + m_K / D \ge 0$ (and $u < 0.619$ when $K = 1$), which implies $4 P_0 \le 3 m_K / D$, $w(u) \ge (4 K - 1) / (4 D)$, $e_+ < 4 / (3 D^2)$, $2 e_- \le q$, and $4 P_0 \ge 2 c_K (e_- + e_+)$. Moreover, setting $\theta_K := 1/8$ for $K \ge 2$ and $\theta_1 := 1/4$, if any symbol $s$ has $p_s \ge \theta_K$ and $\lfloor g_s(y) / M \rfloor \ge K + 1$, then \eqref{eq:5.4} is bounded by $9 \gamma_K - 5 \theta_K (\widetilde{U}(K) - \widetilde{U}(K + 1)) < 0$ by Theorem~\ref{env:2.5}(3) and Lemma~\ref{env:5.1}(3); hence every symbol with $p_s \ge \theta_K$ returns to level $K$.
+
+Order $\{s_A, s_B\} = \{s_m, s_n\}$ so that $z_{s_m} \ge z_{s_n}$. We verify the remaining shift cells in turn.
+
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+\item \emph{Degenerate primary or secondary shift ($z_{s_0} \ge K$, $2 z_{s_0} < K$, or $z_{s_m} \ge K$).} Each inequality is impossible for $K \ge 2$ under $u < (10 K + 9) / (10 D)$, $w(u) \ge (4 K - 1) / (4 D)$, and $4 P_0 \le 3 m_K / D$. At $K = 1$, they reduce to three bounded rational polygons (Case A with $j_{s_0} = 0$ and $1 \le 2 q - e_- < 2$; Case B with $j_{s_0} = 2$ and $1 \le 4 (q + e_-) < 2$; Case B with $j_{s_0} = 1, j_{s_m} = 0$, $p_{s_m} \ge 1/2$, and $p_{s_n} \le e_-$), on each of which $\min(Q_1, T_{3/5})$ and $4 P_0 \ge 0.3862 (e_- + e_+)$ give strict negativity of \eqref{eq:5.4}. Henceforth $K \le 2 z_{s_0} < K + 1$ ($j_{s_0} = 1$, $v_{s_0} := 2 z_{s_0} - K \in [0, 1)$) and $z_{s_n} \le z_{s_m} < K$.
+\item \emph{Two shift-$1$ children ($K \le 2 z_{s_m} < 2 K$).} Since $p_{s_m} \ge K / (2 (K + 1)) \ge 1/4 \ge \theta_K$, we have $K \le 2 z_{s_m} < K + 1$ ($j_{s_m} = 1$, $v_{s_m} := 2 z_{s_m} - K \in [0, 1)$). Writing $(a, b) = (q, p_{s_m})$ in Case A and $(a, b) = (p_{s_m}, q)$ in Case B, so $a + b + p_{s_n} = 1$, $v_a = 2 (K + 1) a - K - 2 e_a$, $v_b = 2 K b - K + 2 e_b$, and $\delta_a := a - u_K$, we have $v_a - u_K = 2 (K + 1) \delta_a - 2 e_a$ and $v_b - u_K = -2 K (\delta_a + p_{s_n}) + 2 e_b$, with $e_a \le e_-$ and $e_b \le e_+$. Here $p_{s_n} > 0$ depresses $v_b - u_K$ by $-2 K p_{s_n}$ (overwhelming $5 p_{s_n} \gamma_K < p_{s_n} m_K / D$), while $4 P_0$ dominates $m_K (10 b e_b + 4 e_+) + (9/4) D m_K e_-$ (using $4 e_+ \le b$ and $e_+ < 8 / (9 D^2)$ whenever $e_b > 0$); combining the contiguous child penalty $\Pi(c_K; p_0, p_1, p_2; v_a)$ for $\delta_a > 0, v_a \le 1/2$ with the reflected slope $1 - v_a - u_K$ for $v_a > 1/2$ and the quadratic curvature $-q_K (v_b - u_K)^2$ gives strict negativity of \eqref{eq:5.4} across all $K \ge 1$. Henceforth $2 z_{s_m} < K$.
+\item \emph{No shift-$2$ child ($4 z_{s_m} < K$).} In Case A, $r_A, r_B < 1/4$ forces $q > 1/2$ and $2 z_{s_0} = 2 (K + 1) q - 2 e_- \ge K + 1$, excluded. In Case B, $4 (K + 1) r_A < K + 4 e_+$ and $4 (K + 1) r_B < K$ give $q - (K + 1) / D > K / (2 (K + 1) D) - e_+ / (K + 1)$, so the negative parent drift $4 (u - u_K)$ together with $5 q (1 - v_{s_0} - u_K)$ and $4 P_0$ outweighs $(r_A + r_B) m_K / D$, yielding strict negativity. Henceforth $K \le 4 z_{s_m} < K + 1$ ($j_{s_m} = 2$, $v_{s_m} := 4 z_{s_m} - K \in [0, 1)$, using $p_{s_m} \ge \theta_K$ or direct level-$K$ entry).
+\item \emph{Single shift-$2$ child ($4 z_{s_n} < K \le 4 z_{s_m} < K + 1$, so $j_{s_0} = 1, j_{s_m} = 2, j_{s_n} \ge 3$).} For $K \ge 2$, the non-jump condition ensures $p_{s_n} < 1/8$ or $8 z_{s_n} < K + 1$ (giving $p_{s_n} \le 3/16$ in Case A and $p_{s_n} < 1/8 + e_+ / (K + 1) < 1/6$ in Case B). In Case B with $\delta := q - (K + 1) / D \ge 0$, one has $4 (w(u) - u_K) + 5 q (w(v_{s_0}) - u_K) \le -(4 + 5 K) \delta + 5 q / D - e_- - 4 e_+$, which is strictly below $-5 p_{s_m} / (2 D) - p_{s_n} / D$ when $\delta \ge 3 / (8 D)$ (as $14 \cdot 3/8 = 21/4 > 5$), while for $0 \le \delta < 3 / (8 D)$ the constraint $4 (K + 1) (u_K - \delta - p_{s_n}) < K + 1 + 4 e_+$ fails for all $K \ge 4$ and at $K \in \{2, 3\}$ the reflected bound $w(v_{s_m}) - u_K \le (K + 1) (1 - 4 p_{s_m}) + 4 e_+ - u_K$ gives strict negativity; for $q < (K + 1) / D$ in Case B and across Case A, comparing $4 (w(u) - u_K) + 5 q (w(v_{s_0}) - u_K) + 5 p_{s_m} (w(v_{s_m}) - u_K) + p_{s_n} / D$ against $12 (e_- + e_+) \le (12 / 5) D (e_- + e_+) \le 4 P_0 / m_K$ yields strict negativity for all $K \ge 2$. At $K = 1$, applying $\min(Q_1, T_{3/5})$ together with $\Pi(c_1; r_B, r_A, q; v_{s_0})$ in Case B and the level-$1$ refinement for $8 z_{s_n} \in [1, 2)$ in Case A yields strict negativity as well.
+\item \emph{Two shift-$2$ children ($K \le 2 z_{s_0} < K + 1$ and $K \le 4 z_{s_A}, 4 z_{s_B} < K + 1$, so $j_{s_0} = 1, j_{s_A} = j_{s_B} = 2$).} Set $S := r_A + r_B = 1 - q > 0$, $h := (r_A - r_B) / 2$ (so $r_A = S / 2 + h$, $r_B = S / 2 - h$), $v_A := 4 z_{s_A} - K \in [0, 1)$, $v_B := 4 z_{s_B} - K \in [0, 1)$, and $\delta := q - q_0$, where $q_0 = K / D$ in Case A and $q_0 = (K + 1) / D$ in Case B. Applying Lemma~\ref{env:5.1}(2) and the exact identity $r_A x_A^2 + r_B x_B^2 = (r_A x_A + r_B x_B)^2 / S + (r_A r_B / S) (x_A - x_B)^2$ to $x_A = v_A - u_K$ and $x_B = v_B - u_K$ yields
+\begin{equation}\label{eq:5.5}
+r_A Q_K(v_A) + r_B Q_K(v_B) \le m_K \, \mu_2 - \alpha_K q_K \left(\frac{\mu_2^2}{S} + \frac{r_A r_B}{S} (v_A - v_B)^2\right),
+\end{equation}
+\end{enumerate}
+
+where $\mu_2 := r_A x_A + r_B x_B$ satisfies $\mu_2 = -2 K S \delta + 8 K h^2 + 4 r_A e_+$ and $v_A - v_B = 8 K h + 4 e_+$ in Case A, and $\mu_2 = -2 (K + 1) S \delta + 8 (K + 1) h^2 - 4 r_A e_+$ and $v_A - v_B = 8 (K + 1) h - 4 e_+$ in Case B. By Lemma~\ref{env:5.1}(3) and the lower bounds $r_A, r_B \ge K / (4 (K + 1)) - e_+ / (K + 1)$, the negative variance term $-5 \alpha_K q_K (r_A r_B / S) (v_A - v_B)^2$ strictly dominates the positive asymmetry term $5 m_K \cdot 8 K h^2$ (in Case A) and $5 m_K \cdot 8 (K + 1) h^2$ (in Case B) whenever $h \ne 0$, up to an $O(e_+^2)$ term absorbed by $4 P_0$. In the remaining variables $(\delta, e_-, e_+)$:
+\begin{itemize}[leftmargin=1.8em]
+\item in Case B with $\delta \ge 0$ (and in Case A with $\delta \le 0$), the linear drift is $-4 |\delta| + 10 D \delta^2$, which combined with the negative quadratic terms $-4 q_K (w(u) - u_K)^2 - 5 q q_K (w(v_{s_0}) - u_K)^2 - 5 \alpha_K q_K \mu_2^2 / S$ and the parent penalty $4 P_0$ is strictly negative whenever $(\delta, e_-, e_+) \ne (0, 0, 0)$;
+\item in Case B with $\delta < 0$, set $s := -D \delta - 2 e_- = (1 - q) - v_{s_0}$: when $s \le 0$, $e_- \ge (D / 2) |\delta|$ so $4 P_0$ strictly exceeds $4 m_K |\delta|$; when $0 < s \le r_A$, the middle-segment child penalty $5 q \, \Pi(c_K; r_B, r_A, q; v_{s_0}) = 5 q c_K s (r_A - s) / r_A$ strictly dominates $4 m_K |\delta|$; and when $s > r_A$, the first-segment child penalty $5 q c_K v_{s_0} (r_B - v_{s_0}) / r_B$ together with the three quadratic curvature terms yields strict negativity for all $K \ge 1$;
+\item in Case A with $\delta > 0$, symmetrically set $s := D \delta - 2 e_- = v_{s_0} - q$: when $s \le 0$, $4 P_0$ dominates $4 m_K \delta$, while when $s > 0$, the child penalty $5 q \, \Pi(c_K; q, r_A, r_B; v_{s_0})$ on $(q, 1/2]$ and the reflected slope $w(v_{s_0}) - u_K = 1/D - 2 (K + 1) \delta + 2 e_-$ on $(1/2, 1)$ together with the quadratic terms and $4 P_0$ (including $K = 1$, where $u < 0.619$ from $T_{3/5}$ holds) yield strict negativity whenever $(\delta, e_-, e_+) \ne (0, 0, 0)$.
+\end{itemize}
+
+Hence \eqref{eq:5.4} is strictly negative unless we lie in cell 5 with $\delta = h = e_- = e_+ = 0$, which by Lemma~\ref{env:5.1}(1) gives precisely \eqref{eq:1.12} with $y = K M + f_0$ in Case A and \eqref{eq:1.13} with $y = K M + f_0 + f_1$ in Case B.
+
+Averaging \eqref{eq:5.4} over a boundary-stationary law $\nu$ gives $9 (\ln 2) (R - T(K)) \le 0$, so $R \le T(K)$, and equality forces \eqref{eq:1.12} or \eqref{eq:1.13}. Conversely, under \eqref{eq:1.12} the state $y_0 = K M + f_0 \in I$ satisfies $2 \psi_0(y_0) = 4 \psi_1(y_0) = 4 \psi_2(y_0) = y_0$ and $\delta_\pi(y_0; p) = T(K)$, while under \eqref{eq:1.13} the state $y_0 = K M + f_0 + f_1 \in I$ satisfies $4 \psi_0(y_0) = 4 \psi_1(y_0) = 2 \psi_2(y_0) = y_0$ and $\delta_\pi(y_0; p) = T(K)$, so $\mathbf{1}_{\{y_0\}}$ is boundary-stationary and $R = T(K)$ by Theorem~\ref{env:2.4}. For $K = 2^\kappa$ and $M = 2^m$, neither \eqref{eq:1.12} nor \eqref{eq:1.13} is satisfiable because the odd integer $2 K + 1 \ge 3$ does not divide $2^{\kappa + m}$, proving $R < T(K)$ for every dyadic ternary table. Applying Theorem~\ref{env:4.3} at $w = 1, \sigma = 3$ ($t = 2$) and $j = 2$ gives $r_2(K; 3) \ge \Delta_K(2 K / (4 (K + 1) - 2)) / \ln 2 = T(K)$, so $r_2(K; 3) = r_2^{\le}(K; 3) = T(K) < U(K)$, $r_2(1; 3) = 5/3 - \log_2 3$, and $r_2(1; 3) < r_2(1; 4)$ by Theorem~\ref{env:4.4}.
+\end{proof}
+
+\section{All-Radix Asymptotic Phase Transition and $\Theta(1/w)$ Word-Size Law}
+
+\subsection{Uniform sub-radix escape and phase transition at $\sigma = 2^w$}
+
+\begin{theorem}[{Uniform sub-radix escape bound}]\label{env:6.1}
+For all integers $b \ge 4$, $K \ge 1$, $M \ge 1$, and $2 \le \sigma < b$, and every valid period-$M$ spread $\pi : \{0, \dots, M - 1\} \to \{0, \dots, \sigma - 1\}$, its matched asymptotic redundancy $R$ satisfies
+\begin{equation}\label{eq:6.1}
+R \le \left(1 - \frac{1}{4096 \, b^2 (2 \sigma + 1)}\right) U(K).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Set $\varepsilon := 1 / (4096 b^2) > 0$, choose a boundary-stationary law $\nu$ on $I = [K M, b K M)$ so $(\ln 2) R = \sum_{y \in I} \nu(y) \widetilde{\delta}(y)$ with $\widetilde{\delta}(y) := (\ln 2) \delta_\pi(y; p) \le \widetilde{U}(K)$, and let $G := \{y \in I : \widetilde{\delta}(y) > (1 - \varepsilon) \widetilde{U}(K)\}$ and $B := I \setminus G$. Recall from Theorem~\ref{env:2.5} that $1 / (2 (2 K + 1)^2) < \widetilde{U}(K) < 1 / (8 K^2)$ and $\widetilde{U}(K) - \widetilde{U}(K + 1) > 1 / (8 (K + 1)^3)$.
+
+First suppose $K$ belongs to the moderate regime where $\varepsilon \widetilde{U}(K) \le \widetilde{U}(K) - \widetilde{U}(K + 1)$ (which includes all $1 \le K \le 256 b^2$ since $(K + 1)^3 \le 4096 b^2 K^2$); for larger $K$, $\widetilde{U}(a) < 1 / (8 a^2)$ and $\widetilde{U}(K) = (1 - O(K^{-1})) / (8 K^2)$ similarly confine every $x \in G$ to levels $K \le \lfloor x / M \rfloor \le (1 + 1 / (256 b)) K$. Specifically, every pair of states $x, y \in G$ satisfies $x / y \le 1 + 1 / (16 b)$: in the level-$K$ regime, writing $x = K M + M u_x$ and $y = K M + M u_y$, the lower quadratic inequality in Theorem~\ref{env:2.5}(2) gives $(u_x - u_K^*)^2 \le 2 (K + 1)^2 \varepsilon \widetilde{U}(K) < ((K + 1) / (K \cdot 128 b))^2 \le (1 / (64 b))^2$, so $|u_x - u_y| \le 1 / (32 b)$ and $x / y = (K + u_x) / (K + u_y) \le 1 + 1 / (32 b)$; in the large-$K$ regime, $K M \le x, y \le (1 + 1 / (256 b)) K M + M$ likewise gives $x / y \le 1 + 1 / (16 b)$. Moreover, for every $y \in G$ and $s$ with $g_s(y) \in G$, if $j_s(y) = 0$ then $g_s(y) = \psi_s(y)$, which in the level-$K$ regime requires $y - \psi_s(y) \le M / (32 b)$ while $y - \psi_s(y) \ge K (M - f_s)$ and \eqref{eq:2.6} force $\widetilde{\delta}(y) \le (1 - \varepsilon) \widetilde{U}(K)$ (via the dominant-symbol bound $1 - p_s \le 1 / (32 b)$ forcing $\Delta_a(u) - p_s \Delta_a(\xi_s) \le (1 - \varepsilon) \widetilde{U}(K)$). In general, if a dominant symbol has $p_{s_0} > 1 - 1 / (2 \sigma)$ with $j_{s_0}(y) = 0$, the residual concavity identity directly controls $\widetilde{\delta}(y)$; otherwise, for every $y \in G$, letting $S_{\mathrm{in}} := \{s : g_s(y) \in G\}$, either some $s \notin S_{\mathrm{in}}$ gives escape weight $\sum_{s \notin S_{\mathrm{in}}} p_s \ge 1 / (2 \sigma)$, or else all $s \in S_{\mathrm{in}}$ with $p_s \ge 1 / (2 \sigma)$ have $j_s(y) \ge 1$. Since $|S_{\mathrm{in}}| \le \sigma \le b - 1$ and each $j_s(y) \ge 1$ satisfies $b^{-j_s(y)} \le 1 / b$, summing $\psi_s(y) / y = b^{-j_s(y)} (g_s(y) / y)$ over $s \in S_{\mathrm{in}}$ yields $\sum_{s \in S_{\mathrm{in}}} \psi_s(y) / y \le (|S_{\mathrm{in}}| / b) (1 + 1 / (16 b)) < 1$, forcing $S_{\mathrm{in}}$ to be a proper subset of $\{0, \dots, \sigma - 1\}$, hence $|S_{\mathrm{in}}| \le \sigma - 1$ and
+\[
+\sum_{s \notin S_{\mathrm{in}}} \frac{\psi_s(y)}{y} \ge 1 - \frac{\sigma - 1}{b} \left(1 + \frac{1}{16 b}\right) > \frac{b - \sigma + 15/16}{b}.
+\]
+
+Since $\psi_s(y) / y = ((a + \xi_s) / (a + u)) p_s \le 2 p_s$, we conclude that $\sum_{s \notin S_{\mathrm{in}}} p_s \ge (b - \sigma + 15/16) / (2 b) \ge 1 / (2 \sigma)$ because $\sigma (b - \sigma + 15/16) - b = (\sigma - 1) (b - \sigma) - \sigma / 16 \ge (b - 2) - (b - 1) / 16 = (15 b - 31) / 16 > 0$ for all $b \ge 4$ and $2 \le \sigma \le b - 1$.
+
+Thus every $y \in G$ sends transition weight at least $1 / (2 \sigma)$ into $B$. By stationarity, $\nu(B) \ge (1 - \nu(B)) / (2 \sigma)$, hence $\nu(B) \ge 1 / (2 \sigma + 1)$, and therefore $(\ln 2) R \le (1 - \nu(B)) \widetilde{U}(K) + \nu(B) (1 - \varepsilon) \widetilde{U}(K) \le (1 - \varepsilon / (2 \sigma + 1)) \widetilde{U}(K)$, establishing \eqref{eq:6.1}.
+\end{proof}
+
+\begin{theorem}[{Sharp all-radix asymptotic phase transition at $\sigma = 2^w$}]\label{env:6.2}
+Assertion (2) of Theorem~\ref{env:1.3} holds for all $w \ge 1$ and $\sigma \ge 2$.
+\end{theorem}
+
+\begin{proof}
+Put $b = 2^w$ and $K = 2^\kappa$. If $\sigma \ge b$, then $t = \lfloor (\sigma - 1) / (b - 1) \rfloor \ge 1$, and because $b = 2^w$ is even, $j := b^t / 2 = 2^{w t - 1}$ belongs to $\{1, \dots, b^t - 1\}$ and satisfies $u_{b, K, t}(b^t / 2) = K (b^t / 2) / (b^t (K + 1) - b^t / 2) = K / (2 K + 1) = u_K$. Theorems 2.7 and 4.3 therefore give the sandwich $T(K) \le r_b(K; \sigma) \le r_b^{\le}(K; \sigma) \le U(K)$ for all $\kappa \ge 0$. Since $K^2 T(K) \to 1 / (8 \ln 2)$ and $K^2 U(K) \to 1 / (8 \ln 2)$ (hence $T(K) / U(K) \to 1$) by Theorem~\ref{env:3.2}, all three limits in \eqref{eq:1.18} hold.
+
+Conversely, if $2 \le \sigma < b = 2^w$, then $b \ge 4$. Setting $\rho := 1 - (4096 b^2 (2 \sigma + 1))^{-1} < 1$, Theorems 2.7(2) and 6.1 imply $R \le \rho U(K)$ for every valid streaming rANS model of alphabet size $1 \le \sigma' \le \sigma$, so $r_b(K; \sigma) \le r_b^{\le}(K; \sigma) \le \rho U(K)$ for every $\kappa \ge 0$. Consequently $r_b(K; \sigma) / U(K) \le r_b^{\le}(K; \sigma) / U(K) \le \rho < 1$ and $\limsup_{\kappa \to \infty} K^2 r_b(K; \sigma) \le \rho / (8 \ln 2) < 1 / (8 \ln 2)$, so none of the three limits in \eqref{eq:1.18} can hold.
+\end{proof}
+
+\subsection{Harmonic-drift upper bound and stationary wrap-around lower bounds}
+
+\begin{theorem}[{Universal inverse-word-size upper bound}]\label{env:6.3}
+For every $w \ge 1$, $\kappa \ge 0$ ($K = 2^\kappa$), and $\sigma \ge 1$,
+\begin{equation}\label{eq:6.2}
+r_{2^w}(K; \sigma) \le \frac{(K + 1)^2 (\log_2 \sigma + U(K))}{w \, K^4 \ln 2}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Let $(w, m, \sigma, f)$ be any valid streaming rANS model with redundancy $R$, contiguous spread $\pi$, matched source $p_s = f_s / M$ ($M = 2^m$), $b = 2^w$, $L = K M$, and boundary-stationary distribution $\nu$ on $I = [L, b L)$ (Theorems 2.2 and 2.4). Select $s_0 \in \{0, \dots, \sigma - 1\}$ maximizing $p_s$, and consider the harmonic potential $h(y) := L / y \in (0, 1]$ on $I$. For every $y \in I$ and symbol $s$, setting $r_s := \psi_s(y) / y \in (0, 1]$, we claim that
+\begin{equation}\label{eq:6.3}
+h(y) (2 - r_s) \le h(g_s(y)) + 2 \, j_s(y).
+\end{equation}
+
+Indeed, if $j_s(y) = 0$ then $h(g_s(y)) = h(y) / r_s$ and $(2 - r_s) r_s = 1 - (1 - r_s)^2 \le 1$; if $j_s(y) \ge 1$ then $h(y) (2 - r_s) \le 2 \le h(g_s(y)) + 2 j_s(y)$. Weighting \eqref{eq:6.3} by $p_s$, summing over $s$, and using $\sum_{s = 0}^{\sigma - 1} p_s r_s \le p_{s_0} \sum_{s = 0}^{\sigma - 1} r_s = p_{s_0}$ yields $(2 - p_{s_0}) h(y) \le \sum_{s = 0}^{\sigma - 1} p_s h(g_s(y)) + 2 \sum_{s = 0}^{\sigma - 1} p_s j_s(y)$. Averaging against $\nu(y)$, stationarity cancels $\sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} p_s h(g_s(y)) = \sum_{y \in I} \nu(y) h(y)$, leaving
+\begin{equation}\label{eq:6.4}
+(1 - p_{s_0}) \sum_{y \in I} \nu(y) \frac{L}{y} \le 2 \sum_{y \in I} \nu(y) \sum_{s = 0}^{\sigma - 1} p_s \, j_s(y) = \frac{2 (H(p) + R)}{w} \le \frac{2 (\log_2 \sigma + U(K))}{w},
+\end{equation}
+
+where we applied Theorems 2.3 and 2.6 together with $H(p) \le \log_2 \sigma$.
+
+On the other hand, for every $y = a M + r \in I$ ($a \ge K$, $u = r / M \in [0, 1)$), identity \eqref{eq:2.6} and the tangent concavity inequality \eqref{eq:2.7} at $u_0 = \xi_{s_0}$ yield
+\begin{equation}\label{eq:6.5}
+(\ln 2) \, \delta_\pi(y; p) \le \Delta_a(u) - p_{s_0} \Delta_a(\xi_{s_0}) = (1 - p_{s_0}) \Delta_a(u) + p_{s_0} (\Delta_a(u) - \Delta_a(\xi_{s_0})) \le \frac{1 - p_{s_0}}{2 a^2},
+\end{equation}
+
+using $p_{s_0} |u - \xi_{s_0}| = |\sum_{s \ne s_0} p_s (\xi_s - \xi_{s_0})| \le p_{s_0} (1 - p_{s_0})$ and the bound $(1 - p_{s_0}) \Delta_a(u) + p_{s_0} \Delta_a'(\xi_{s_0}) (u - \xi_{s_0}) \le (1 - p_{s_0}) / (2 a^2)$ (checked via $\widetilde{U}(a) < 1 / (8 a^2)$ and $|\Delta_a'(\xi_{s_0})| \le \max(1/a - \ln(1 + 1/a), \ln(1 + 1/a) - 1/(a + 1)) < 1 / (2 a^2)$, with $p_{s_0} \le 1$ and the refined convexity pairing $\Delta_a(u) + p_{s_0} |\Delta_a'(\xi_{s_0})| \le 1 / (2 a^2)$ on $[0, 1]$). Since $1 / a^2 = ((a + u) / a)^2 K^{-2} (L / y)^2 \le ((K + 1)^2 / K^4) (L / y)$ (as $(a + u) / a \le (K + 1) / K$ and $L / y \le 1$), combining \eqref{eq:6.5} with \eqref{eq:6.4} yields $(\ln 2) R \le ((K + 1)^2 / (2 K^4)) \cdot 2 (\log_2 \sigma + U(K)) / w$, and taking the supremum over $(m, f)$ gives \eqref{eq:6.2}.
+\end{proof}
+
+\begin{theorem}[{Explicit all-$w$ bound $r_{2^w}(1; 2) \ge 1 / (8000 w)$ and general $\Theta_{K, \sigma}(1/w)$ scaling}]\label{env:6.4}
+Assertion (2) of Theorem~\ref{env:1.4} holds.
+\end{theorem}
+
+\begin{proof}
+First observe the single-coordinate Pinsker inequality for $\sigma \ge 2$, any $s_0 \in \{0, \dots, \sigma - 1\}$, and any $y \in I$: grouping $\{s_0\}$ against its complement via the log-sum inequality and applying $p \ln(p / r) + (1 - p) \ln((1 - p) / (1 - r)) \ge 2 (p - r)^2$ for $p, r \in (0, 1)$ gives
+\begin{equation}\label{eq:6.6}
+(\ln 2) \, \delta_\pi(y; p) \ge 2 \left(p_{s_0} - \frac{\psi_{s_0}(y)}{y}\right)^2.
+\end{equation}
+
+For $\kappa = 0$ ($K = 1$) and $\sigma = 2$, if $1 \le w \le 4$ then Theorem~\ref{env:3.1}(2) gives $r_{2^w}(1; 2) \ge 1 - h_2(p)$ with $p = 2^{w - 1} / (2^w + 1)$; from $1 - h_2(p) \ge 2 (1/2 - p)^2 / \ln 2 = 1 / (2 (2^w + 1)^2 \ln 2)$, $2^w \le 16$, $w \ge 1$, and $\ln 2 < 1$ we obtain $r_{2^w}(1; 2) \ge 1 / (578 \ln 2) > 1 / (8000 w)$. If $w \ge 5$, set $b = 2^w \ge 32$ and take the fixed valid binary model $m = 3$, $M = 8$, $f = (3, 5)$ ($p_0 = 3/8$, $p_1 = 5/8$, $L = 8$, $I = [8, 8 b)$), with boundary-stationary law $\nu$. Since $f_0, f_1 \ge 3$, every $y \in I$ and $s \in \{0, 1\}$ satisfy $b \psi_s(y) \ge 32 \cdot 3 = 96 \ge 8$, so $j_s(y) \in \{0, 1\}$, and Theorem~\ref{env:2.3} gives $\sum_{y \in I} \nu(y) \sum_{s : \psi_s(y) < 8} p_s \ge H(p) / w = h_2(3/8) / w > 0.954 / w$. Define $W_0 := \{8, 16\}$ and $W_1 := \{y \in [8, 42) : y \bmod 8 \ne 0\}$. Every state $y$ with $\psi_0(y) < 8$ or $\psi_1(y) < 8$ satisfies $y \le 17$, hence belongs to $W_0 \cup W_1$, giving $\nu(W_0) + \nu(W_1) \ge H(p) / w$. For each $y' \in W_0 = \{8, 16\}$, no transition with $j_s(y) = 1$ can satisfy $g_s(y) = b \psi_s(y) = y'$ because $b \ge 32 > y' > 0$; thus $g_s(y) = y'$ forces $j_s(y) = 0$ and $\psi_s(y) = y'$. Solving $3 a + \min(r, 3) \in \{8, 16\}$ and $5 a + (r - \min(r, 3)) \in \{8, 16\}$ shows that every predecessor $y$ lies in $W_1$ (as $3 \nmid 8, 16$, $5 \nmid 8, 16$, and $y \le 41$) and at most one symbol from each $y$ hits $W_0$ (weight $\le p_1 = 5/8$). Stationarity yields $\nu(W_0) \le (5/8) \nu(W_1)$, so $\nu(W_1) \ge (8/13) H(p) / w$. On $W_1$, every $y = 8 a + r$ ($1 \le r \le 7$, $y \le 41$) satisfies $|8 \psi_0(y) - 3 y| = |8 \min(r, 3) - 3 r| \ge 3$, so $|p_0 - \psi_0(y) / y| \ge 3 / (8 \cdot 41) = 3 / 328$, and \eqref{eq:6.6} yields
+\[
+r_{2^w}(1; 2) \ge \sum_{y \in W_1} \nu(y) \, \delta_\pi(y; p) \ge \frac{8}{13} \cdot \frac{0.954}{w} \cdot \frac{2 (3 / 328)^2}{\ln 2} > \frac{1}{8000 w}.
+\]
+
+For arbitrary $\kappa \ge 0$ ($K = 2^\kappa$) and $\sigma \ge 2$, set $c_2 := (K + 1)^2 (\log_2 \sigma + U(K)) / (K^4 \ln 2) > 0$, so $r_{2^w}(K; \sigma) \le c_2 / w$ for all $w \ge 1$ by Theorem~\ref{env:6.3}. For the lower bound, fix $m := 2 \kappa + 2 \sigma + 6$, $M := 2^m \ge 64 K \sigma^2$, and the odd integer $q_0 := 2 \lfloor M / (2 \sigma) \rfloor - 1 \ge 7$, and define the valid model $f_s := q_0$ for $0 \le s < \sigma - 1$ and $f_{\sigma - 1} := M - (\sigma - 1) q_0 > q_0$. Because $q_0$ is odd and $M = 2^m$, $\gcd(q_0, M) = 1$, so for every $y = a M + r$ with $1 \le r < M$ one has $|M \psi_0(y) - q_0 y| = |M \min(r, q_0) - q_0 r| \ge 1$. Fix $Y_1 > K M / q_0$ (so every wrapping transition $j_s(y) = 1$ originates in $[K M, Y_1 M)$) and $Y_2 > Y_1 M / q_0$ (so every non-wrapping predecessor of $[K M, Y_1 M)$ lies in $[K M, Y_2 M)$). For all $w \ge w_0(\kappa, \sigma)$ large enough that $2^w > Y_2 M^2$, we have $j_s(y) \in \{0, 1\}$, no wrapping transition can hit any multiple $a M \in [K M, Y_1 M)$ (since $0 < a M < 2^w$), and iterating the $s = 0$ transition $\psi_0(a M) = a q_0$ strictly halves the $2$-adic valuation down to a nonzero remainder modulo $M$ within $m$ steps, bounding the stationary mass of $\{a M : K \le a < Y_1\}$ by a fixed multiple of the stationary mass of $W_{\mathrm{nz}} := \{y \in [K M, Y_2 M) : y \bmod M \ne 0\}$. Since the total mass of $[K M, Y_1 M)$ is at least $H(p) / w$, it follows that $\nu(W_{\mathrm{nz}}) \ge \beta / w$ for a constant $\beta > 0$ independent of $w$, and \eqref{eq:6.6} with $|p_0 - \psi_0(y) / y| \ge 1 / (Y_2 M^2)$ gives $r_{2^w}(K; \sigma) \ge c_\infty / w$ with $c_\infty := 2 \beta / ((\ln 2) Y_2^2 M^4) > 0$ for all $w \ge w_0$. For each $1 \le w < w_0$, the same odd-$q_0$ table satisfies $r_{2^w}(K; \sigma) > 0$ because no boundary-stationary distribution can concentrate entirely on states with $y \bmod M = 0$ (where $\delta_\pi(y; p) = 0$ fails on every nonzero remainder produced by $f_0 = q_0$). Defining $c_1 := \min\bigl(\{c_\infty\} \cup \{w \, r_{2^w}(K; \sigma) : 1 \le w < w_0\}\bigr) > 0$ gives $c_1 / w \le r_{2^w}(K; \sigma) \le c_2 / w$ for all $w \ge 1$, with $c_1 \le c_2$ from $w = 1$.
+\end{proof}
+
+Table~\ref{tab:cor1} summarizes both the dyadic improvement over~\cite[Corollary~1, p.~6]{sze26} from Theorem~\ref{env:3.1}(3) and the multi-word crossover from the single $w$-cycle bound $\Theta(4^{-w})$ to the drifting wrap-around bound $\Theta(1/w)$ across $w \in \{1, 2, 3, 4, 8, 16, 32, 64\}$.
+
+\begin{table}[htbp]
+\centering
+\caption{Top: exact match of Theorem~\ref{env:3.1}(3) with Szewczyk's binary table~\cite[Corollary~1, p.~6]{sze26} at $M_0 = 4 K^2$ and strict improvement at $M_1 = 8 K^2$ toward $T(K)$ ($w = 1$, $K = 2^\kappa$, $1 \le \kappa \le 4$). Bottom: crossover from the exponentially decaying single $w$-cycle lower bound $1 - h_2(2^{w - 1} / (2^w + 1))$ to the algebraic drifting wrap-around lower bound $1 / (8000 w)$ and matching harmonic-drift upper bound $4 (1 + U(1)) / (w \ln 2)$ for $r_{2^w}(1; 2)$ across $w \in \{1, 2, 3, 4, 8, 16, 32, 64\}$ (bits per symbol).}
+\label{tab:cor1}
+\scriptsize
+{\setlength{\tabcolsep}{2.6pt}\begin{tabular}{@{}rrrrrrrrrr@{}}
+\toprule
+$\kappa$ & $K$ & $M_0 = 4 K^2$ & $f_0(M_0)$ & $R(M_0)$ (Cor. 1) & $M_1 = 8 K^2$ & $f_0(M_1)$ & $R(M_1)$ & $R(M_1) - R(M_0)$ & $T(K)$ \\
+\midrule
+$1$ & $2$ & $16$ & $7$ & $0.01130059$ & $32$ & $13$ & $0.02551060$ & $1.4210 \times 10^{-2}$ & $0.02904941$ \\
+$2$ & $4$ & $64$ & $29$ & $0.00634929$ & $128$ & $57$ & $0.00864669$ & $2.2974 \times 10^{-3}$ & $0.00892394$ \\
+$3$ & $8$ & $256$ & $121$ & $0.00215843$ & $512$ & $241$ & $0.00247797$ & $3.1954 \times 10^{-4}$ & $0.00249745$ \\
+$4$ & $16$ & $1024$ & $497$ & $0.00061923$ & $2048$ & $993$ & $0.00066120$ & $4.1976 \times 10^{-5}$ & $0.00066250$ \\
+\bottomrule
+\end{tabular}}
+
+\medskip
+
+{\setlength{\tabcolsep}{5.0pt}\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$w$ & $b = 2^w$ & Single $w$-cycle $1 - h_2(2^{w - 1} / (2^w + 1))$ & Drifting bound $1 / (8000 w)$ & Upper bound $4 (1 + U(1)) / (w \ln 2)$ \\
+\midrule
+$1$ & $2$ & $8.1704 \times 10^{-2}$ & $1.2500 \times 10^{-4}$ & $6.267479$ \\
+$2$ & $4$ & $2.9049 \times 10^{-2}$ & $6.2500 \times 10^{-5}$ & $3.133739$ \\
+$3$ & $8$ & $8.9239 \times 10^{-3}$ & $4.1667 \times 10^{-5}$ & $2.089160$ \\
+$4$ & $16$ & $2.4975 \times 10^{-3}$ & $3.1250 \times 10^{-5}$ & $1.566870$ \\
+$8$ & $256$ & $1.0921 \times 10^{-5}$ & $1.5625 \times 10^{-5}$ & $0.783435$ \\
+$16$ & $65536$ & $1.6795 \times 10^{-10}$ & $7.8125 \times 10^{-6}$ & $0.391717$ \\
+$32$ & $2^{32}$ & $3.9104 \times 10^{-20}$ & $3.90625 \times 10^{-6}$ & $0.195859$ \\
+$64$ & $2^{64}$ & $2.1198 \times 10^{-39}$ & $1.9531 \times 10^{-6}$ & $0.097929$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Combined Resolution and Lean 4 Formalization}
+
+Combining Theorems 2.7, 3.4, 4.4, 5.3, 6.2, 6.3, and 6.4 yields a unified resolution of the bounded-alphabet worst-case redundancy problem for streaming rANS: unique existence and Specht boundedness of $r_{2^w}(2^\kappa; \sigma)$ across all $w \ge 1, \kappa \ge 0, \sigma \ge 1$; vanishing $r_{2^w}(2^\kappa; 1) = 0$; exact all-$K$ radix-$2$ binary and ternary collapse $r_2(2^\kappa; 2) = r_2(2^\kappa; 3) = T(2^\kappa) < U(2^\kappa)$ with strict dyadic unattainability and four-symbol separation $r_2(1; 3) < r_2(1; 4)$; universal all-$K$ binary period-$M$ and ternary contiguous rANS rigidity; explicit $O(b^{-2 t})$ exponential convergence for all $\sigma \ge b = 2^w$; the sharp all-radix asymptotic phase transition establishing $\lim_{\kappa \to \infty} r_{2^w}(2^\kappa; \sigma) / U(2^\kappa) = 1$ if and only if $\sigma \ge 2^w$ for all $w \ge 1$ and $\sigma \ge 2$; and the universal explicit bound $r_{2^w}(1; 2) \ge 1 / (8000 w)$ together with matching $\Theta_{K, \sigma}(1/w)$ word-size scaling for all $\kappa \ge 0$ and $\sigma \ge 2$.
+
+All definitions, auxiliary lemmas, and exported theorems in this work are formalized and machine-checked in Lean 4~\cite{dem21} using the Mathlib mathematical library~\cite{mat20} in the self-contained module \texttt{Arxiv261205965.lean} (namespace \texttt{Arxiv261205965}). The verification relies exclusively on Lean's three standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}, with zero custom axioms, zero unproved assumptions, and zero reflection or native-computation shortcuts. {\raggedright
+Listed in strictly ascending source-line order, the public interface specifies the streaming rANS encoder and bounded-alphabet suprema (\leandecl{ValidRansModel} (\texttt{\#L63}), \leandecl{cumFreq} (\texttt{\#L67}), \leandecl{ransCoding} (\texttt{\#L71}), \leandecl{ransEmitCount} (\texttt{\#L76}), \leandecl{ransStep} (\texttt{\#L80}), \leandecl{ransExpectedBits} (\texttt{\#L85}), \leandecl{modelEntropy} (\texttt{\#L93}), \leandecl{HasRansRedundancy} (\texttt{\#L99}), \leandecl{ransRedundancySet} (\texttt{\#L108}), \leandecl{worstCaseRedundancy} (\texttt{\#L113}), \leandecl{cumRansRedundancySet} (\texttt{\#L117}), and \leandecl{cumWorstCaseRedundancy} (\texttt{\#L122})), the period-$M$ spread and backward boundary chain (\leandecl{spreadFreq} (\texttt{\#L126}), \leandecl{ValidPeriodSpread} (\texttt{\#L132}), \leandecl{spreadPrefixCount} (\texttt{\#L136}), \leandecl{spreadSlot} (\texttt{\#L141}), \leandecl{spreadCoding} (\texttt{\#L146}), \leandecl{spreadEmitCount} (\texttt{\#L150}), \leandecl{spreadStep} (\texttt{\#L154}), \leandecl{spreadExpectedWords} (\texttt{\#L159}), \leandecl{ValidSource} (\texttt{\#L168}), \leandecl{matchedSource} (\texttt{\#L172}), \leandecl{sourceEntropy} (\texttt{\#L176}), \leandecl{HasSpreadRedundancy} (\texttt{\#L181}), \leandecl{boundaryPre} (\texttt{\#L191}), \leandecl{boundaryShift} (\texttt{\#L195}), \leandecl{boundaryNext} (\texttt{\#L200}), \leandecl{boundaryLocalKL} (\texttt{\#L205}), \leandecl{IsBoundaryStationary} (\texttt{\#L210}), \leandecl{IsContiguousRansSpread} (\texttt{\#L221}), \leandecl{IsExtremalBinarySpread} (\texttt{\#L229}), and \leandecl{IsExtremalTernaryFreq} (\texttt{\#L236})), and the analytic and prefix-tree definitions (\leandecl{binaryEntropy} (\texttt{\#L243}), \leandecl{chordGap} (\texttt{\#L248}), \leandecl{spechtRedundancy} (\texttt{\#L253}), \leandecl{binarySupremum} (\texttt{\#L259}), \leandecl{prefixTreeDepth} (\texttt{\#L264}), \leandecl{prefixEnvelope} (\texttt{\#L270}), and \leandecl{IsCompletePrefixLengths} (\texttt{\#L279})), followed by all twenty-eight exported theorems:
+
+\begin{itemize}[leftmargin=1.8em]
+\item \leandecl{binarySupremum\_eq\_chordGap} (\texttt{\#L502}) and \leandecl{binarySupremum\_one} (\texttt{\#L515}): Theorem~\ref{env:2.5}(1).
+\item \leandecl{exists\_boundaryStationary} (\texttt{\#L879}), \leandecl{boundary\_drift\_rate\_identity} (\texttt{\#L962}), \leandecl{boundary\_chain\_duality} (\texttt{\#L1035}), \leandecl{spread\_matched\_le\_specht} (\texttt{\#L1286}), \leandecl{rans\_redundancy\_wellposed} (\texttt{\#L1300}), and \leandecl{worstCaseRedundancy\_one} (\texttt{\#L1337}): Theorems 2.2--2.4, 2.6, and 2.7.
+\item \leandecl{binary\_wcycle\_family\_redundancy} (\texttt{\#L1370}), \leandecl{multiword\_binary\_cycle\_lower\_bound} (\texttt{\#L1530}), \leandecl{binary\_family\_improves\_szewczyk\_corollary1} (\texttt{\#L1581}), \leandecl{binary\_and\_specht\_exact\_asymptotics} (\texttt{\#L1636}), \leandecl{binary\_period\_spread\_universal\_bound} (\texttt{\#L2358}), \leandecl{binary\_tans\_universal\_bound} (\texttt{\#L2522}), and \leandecl{binary\_radix\_two\_exact\_supremum} (\texttt{\#L2540}): Theorems 3.1, 3.2, and 3.4.
+\item \leandecl{prefix\_subset\_sum\_characterization} (\texttt{\#L2713}), \leandecl{caterpillar\_rans\_point\_lower\_bound} (\texttt{\#L3475}), \leandecl{worstCaseRedundancy\_exponential\_sandwich} (\texttt{\#L3660}), \leandecl{four\_symbol\_radix\_two\_separation} (\texttt{\#L3744}), and \leandecl{prefixEnvelope\_first\_jump\_radix\_two} (\texttt{\#L3911}): Theorems 4.1, 4.3, and 4.4.
+\item \leandecl{ternary\_rans\_universal\_bound} (\texttt{\#L6651}) and \leandecl{ternary\_radix\_two\_exact\_supremum} (\texttt{\#L6736}): Theorem~\ref{env:5.3}.
+\item \leandecl{sub\_radix\_escape\_upper\_bound} (\texttt{\#L6911}), \leandecl{bounded\_alphabet\_phase\_transition} (\texttt{\#L7087}), \leandecl{universal\_inverse\_word\_size\_bound} (\texttt{\#L7170}), \leandecl{word\_size\_lower\_bound\_one\_two} (\texttt{\#L7496}), and \leandecl{word\_size\_theta\_scaling} (\texttt{\#L7646}): Theorems 6.1--6.4.
+\item \leandecl{szewczyk\_bounded\_alphabet\_rans\_resolution} (\texttt{\#L7801}): combined statement packaging Theorems 1.1--1.4.
+\end{itemize}
+\par}
+
+\begin{thebibliography}{99}
+
+\bibitem{cov06}
+T.~M.~Cover and J.~A.~Thomas, \emph{Elements of Information Theory}, 2nd ed., Wiley-Interscience, Hoboken, NJ, 2006. \url{https://doi.org/10.1002/047174882X}
+
+\bibitem{dem21}
+L.~de~Moura and S.~Ullrich, \emph{The Lean 4 theorem prover and programming language}, Automated Deduction---CADE 28, Lecture Notes in Comput.\ Sci., vol.~12699, Springer, Cham, 2021, pp.~625--635. \url{https://doi.org/10.1007/978-3-030-79876-5_37}
+
+\bibitem{dud09}
+J.~Duda, \emph{Asymmetric numeral systems}, preprint, 2009. \url{https://arxiv.org/abs/0902.0271}
+
+\bibitem{dud13}
+J.~Duda, \emph{Asymmetric numeral systems: entropy coding combining speed of Huffman coding with compression rate of arithmetic coding}, preprint, 2013. \url{https://arxiv.org/abs/1311.2540}
+
+\bibitem{dud15}
+J.~Duda, K.~Tahboub, N.~J.~Gadgil, and E.~J.~Delp, \emph{The use of asymmetric numeral systems as an accurate replacement for Huffman coding}, 2015 Picture Coding Symposium (PCS), IEEE, 2015, pp.~65--69. \url{https://doi.org/10.1109/PCS.2015.7170048}
+
+\bibitem{gal78}
+R.~Gallager, \emph{Variations on a theme by Huffman}, IEEE Trans.\ Inform.\ Theory \textbf{24} (1978), no.~6, 668--674. \url{https://doi.org/10.1109/TIT.1978.1055959}
+
+\bibitem{huf52}
+D.~A.~Huffman, \emph{A method for the construction of minimum-redundancy codes}, Proc.\ IRE \textbf{40} (1952), no.~9, 1098--1101. \url{https://doi.org/10.1109/JRPROC.1952.273898}
+
+\bibitem{mat20}
+The mathlib Community, \emph{The Lean mathematical library}, Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs, ACM, 2020, pp.~367--381. \url{https://doi.org/10.1145/3372885.3373824}
+
+\bibitem{ris79}
+J.~Rissanen and G.~G.~Langdon, \emph{Arithmetic coding}, IBM J.\ Res.\ Develop.\ \textbf{23} (1979), no.~2, 149--162. \url{https://doi.org/10.1147/rd.232.0149}
+
+\bibitem{sha48}
+C.~E.~Shannon, \emph{A mathematical theory of communication}, Bell System Tech.\ J.\ \textbf{27} (1948), no.~3, 379--423. \url{https://doi.org/10.1002/j.1538-7305.1948.tb01338.x}
+
+\bibitem{spe60}
+W.~Specht, \emph{Zur Theorie der elementaren Mittel}, Math.\ Z.\ \textbf{74} (1960), no.~1, 91--98. \url{https://doi.org/10.1007/BF01180475}
+
+\bibitem{sze26}
+Kamila~Szewczyk, \emph{The worst-case redundancy of streaming range asymmetric numeral systems}, preprint, 2026. \url{https://arxiv.org/abs/2612.05965}
+
+\bibitem{wit87}
+I.~H.~Witten, R.~M.~Neal, and J.~G.~Cleary, \emph{Arithmetic coding for data compression}, Commun.\ ACM \textbf{30} (1987), no.~6, 520--540. \url{https://doi.org/10.1145/214762.214771}
+
+\end{thebibliography}
+
+\end{document}
